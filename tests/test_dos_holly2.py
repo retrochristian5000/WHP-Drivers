@@ -32,11 +32,15 @@ DEFAULT_WORDS = {
 
 
 class Driver:
-    def __init__(self, image, words=None, bios=True, signature=0x20494350):
+    def __init__(self, image, words=None, bios=True, signature=0x20494350,
+                 version=0x0210, support=0, extended=None):
         self.image = image
         self.words = DEFAULT_WORDS.copy() if words is None else words
         self.bios = bios
         self.signature = signature
+        self.version = version
+        self.support = support
+        self.extended = extended or {}
         self.calls = []
         self.uc = Uc(UC_ARCH_X86, UC_MODE_16)
         self.uc.mem_map(0, 0x100000)
@@ -57,8 +61,8 @@ class Driver:
             self.calls.append((ax,))
             uc.reg_write(UC_X86_REG_AX, 1 if self.bios else 0x8100)
             uc.reg_write(UC_X86_REG_EDX, self.signature)
-            uc.reg_write(UC_X86_REG_BX, 0x0210)
-            uc.reg_write(UC_X86_REG_CX, 7)
+            uc.reg_write(UC_X86_REG_BX, self.version)
+            uc.reg_write(UC_X86_REG_CX, 7 | (self.support << 8))
             success = self.bios
         elif ax == 0xb109:
             key = uc.reg_read(UC_X86_REG_BX), uc.reg_read(UC_X86_REG_DI)
@@ -66,11 +70,19 @@ class Driver:
             success = key in self.words
             uc.reg_write(UC_X86_REG_AX, 0 if success else 0x8700)
             uc.reg_write(UC_X86_REG_CX, self.words.get(key, 0xdead))
+        elif ax == 0xb10a:
+            key = uc.reg_read(UC_X86_REG_BX), uc.reg_read(UC_X86_REG_DI)
+            self.calls.append((ax, *key))
+            assert key[1] == 0x8100 and self.version >= 0x0300 and self.support & 2
+            success = key in self.extended
+            uc.reg_write(UC_X86_REG_AX, 0 if success else 0x8100)
+            uc.reg_write(UC_X86_REG_ECX, self.extended.get(key, 0xdeadbeef))
         else:
             raise AssertionError(f"Unexpected BIOS operation {ax:x}")
         # Simulate BIOS clobber of volatile and segment registers.
         uc.reg_write(UC_X86_REG_DS, 0x1234)
         uc.reg_write(UC_X86_REG_ES, 0x2345)
+        uc.reg_write(UC_X86_REG_EBP, 0xaaaa1234)
         uc.reg_write(UC_X86_REG_EFLAGS, (flags & ~1) | (not success))
 
     def call(self, entry, request_offset=0x100):
@@ -95,14 +107,15 @@ class Driver:
         request[0], request[2] = length, command
         struct.pack_into("<HHH", request, 14, dest, DATA, count)
         self.uc.mem_write((REQUEST << 4) + 0x100, bytes(request))
-        self.uc.mem_write((DATA << 4) + dest, b"\xa5" * 24)
+        span = max(24, min(count, 248))
+        self.uc.mem_write((DATA << 4) + dest, b"\xa5" * span)
         strategy, interrupt = struct.unpack_from("<HH", self.image, 6)
         self.call(strategy)
         self.call(interrupt)
         req = self.uc.mem_read((REQUEST << 4) + 0x100, 32)
         status = struct.unpack_from("<H", req, 3)[0]
         actual = struct.unpack_from("<H", req, 18)[0]
-        buf = bytes(self.uc.mem_read((DATA << 4) + dest, 24))
+        buf = bytes(self.uc.mem_read((DATA << 4) + dest, span))
         return status, actual, buf, req
 
 
@@ -128,9 +141,10 @@ class Holly2Test(unittest.TestCase):
                          (b"HLY2", 1, 24, 15, 7, 0x0210, 0x1022, 0x1705,
                           0x0600, 0x1022, 0x780e, 0x0601, 0))
         self.assertEqual(d.calls, [(0xb101,)] +
-                         [(0xb109, dev, off) for dev in (0, 0xa3) for off in (0, 2, 10)])
+                         [(0xb109, dev, off) for dev in (0, 0xa3) for off in (0, 2, 10)] +
+                         [(0xb109, dev, 0) for dev in (0x10, 0x18, 0x20, 0x28, 0x30, 0x38, 0x40, 0xa8, 0xa9, 0xaa, 0xab)])
         d.request(3)
-        self.assertEqual(len(d.calls), 7)
+        self.assertEqual(len(d.calls), 18)
 
     def test_missing_bios_and_full_signature(self):
         for d in (Driver(self.image, bios=False), Driver(self.image, signature=0x4943)):
@@ -174,7 +188,90 @@ class Holly2Test(unittest.TestCase):
         for cmd in (6, 7, 10, 11, 13, 14):
             self.assertEqual(d.request(cmd)[0], 0x100)
         self.assertEqual(d.request(0xff)[0], 0x8103)
-        self.assertEqual(len(d.calls), 7)
+        self.assertEqual(len(d.calls), 18)
+
+
+    @staticmethod
+    def port_words(dev, identity, reporting=True):
+        return {(dev, 0): 0x1022, (dev, 2): identity, (dev, 10): 0x0604,
+                (dev, 0x0e): 1, (dev, 0x18): 0x0300, (dev, 0x1a): 4,
+                (dev, 6): 0x10, (dev, 0x34): 0x40,
+                # use a valid, non-leading PCIe capability
+                (dev, 0x40): 0x5001, (dev, 0x50): 0x10,
+                (dev, 0x52): 0x42, (dev, 0x5e): 0x10 if reporting else 0,
+                (dev, 0x62): 0x2042}
+
+    def test_pcie_exact_ports_and_extension(self):
+        words = DEFAULT_WORDS.copy()
+        pairs = [(dev, 0x1705 + (dev >> 3)) for dev in range(0x10, 0x41, 8)]
+        pairs += [(dev, 0x43a0 + (dev & 3)) for dev in range(0xa8, 0xac)]
+        for dev, identity in pairs:
+            words.update(self.port_words(dev, identity, dev != 0x18))
+        ext = {(dev, 0x8100): 0x00010001 for dev, _ in pairs if dev != 0x18}
+        for version, support in ((0x0210, 3), (0x0300, 1), (0x0300, 3)):
+            d = Driver(self.image, words, version=version, support=support, extended=ext)
+            self.assertEqual(d.request(0)[0], 0x100)
+            status, length, report, _ = d.request(3, count=248)
+            self.assertEqual((status, length), (0x100, 248))
+            self.assertEqual(report[:6], b"HLY2\x02\xf8")
+            self.assertEqual(report[24:28], bytes((support if version >= 0x0300 else 0xff, 11, 20, 0)))
+            for i, (dev, identity) in enumerate(pairs):
+                row = struct.unpack_from("<BBHHHBBBBHHI", report, 28 + i * 20)
+                flags = 0x1f | (0x20 if dev != 0x18 else 0)
+                if version >= 0x0300 and support & 2:
+                    flags |= 0x40 | (0x80 if dev != 0x18 else 0)
+                self.assertEqual(row, (dev, flags, 0x1022, identity, 0x0604,
+                                       0, 3, 4, 0x50, 0x2042,
+                                       0x10 if dev != 0x18 else 0,
+                                       0x10001 if flags & 0x80 else 0xffffffff))
+            ext_calls = [c for c in d.calls if c[0] == 0xb10a]
+            self.assertEqual(len(ext_calls), 11 if version >= 0x0300 and support & 2 else 0)
+            self.assertEqual(d.request(3, count=24)[2][:6], b"HLY2\x01\x18")
+            self.assertEqual(d.request(3, count=247)[:2], (0x100, 24))
+            self.assertEqual(d.request(3, count=248, dest=0xff08)[:2], (0x100, 248))
+            self.assertEqual(d.request(3, count=248, dest=0xff09)[:2], (0x8105, 0))
+
+    def test_pcie_rejects_mismatches_and_malformed_chains(self):
+        for mutate, expected in (
+            ({(0x10, 2): 0x1708}, 1),        # wrong port device ID
+            ({(0x10, 0x0e): 0}, 1),         # endpoint header
+            ({(0x10, 0x34): 0x41}, 7),      # unaligned
+            ({(0x10, 0x40): 0x4001}, 7),    # loop
+            ({(0x10, 0x50): 0x4010}, 7),    # loop after PCIe hit
+            ({(0x10, 0x50): 0x6010, (0x10, 0x60): 0x10}, 7), # duplicate
+            ({(0x10, 0x52): 0x92}, 15),     # no link register group
+            ({(0x10, 0x52): 0x40}, 15),     # reserved version
+            ({(0x10, 0x34): 0xfc, (0x10, 0xfc): 0x10}, 15),
+        ):
+            words = DEFAULT_WORDS.copy()
+            words.update(self.port_words(0x10, 0x1707))
+            words.update(mutate)
+            d = Driver(self.image, words, version=0x0300, support=3)
+            d.request(0)
+            report = d.request(3, count=248)[2]
+            self.assertEqual(report[29], expected, mutate)
+            self.assertFalse(any(c[0] == 0xb10a for c in d.calls))
+        # A failed conventional link read must not become zero speed/width.
+        for off in (0x5e, 0x62):
+            words = DEFAULT_WORDS.copy()
+            words.update(self.port_words(0x10, 0x1707))
+            del words[(0x10, off)]
+            d = Driver(self.image, words, version=0x0300, support=3)
+            d.request(0)
+            self.assertEqual(d.request(3, count=248)[2][29], 15)
+            self.assertFalse(any(c[0] == 0xb10a for c in d.calls))
+        for missing in ((0, 2), (0xa3, 2)):
+            words = DEFAULT_WORDS.copy()
+            words[missing] ^= 1
+            d = Driver(self.image, words)
+            d.request(0)
+            scanned = {call[1] for call in d.calls if len(call) == 3 and call[1] not in (0, 0xa3)}
+            expected = set(range(0xa8, 0xac)) if missing[0] == 0 else set(range(0x10, 0x41, 8))
+            self.assertEqual(scanned, expected)
+        d = Driver(self.image, version=0x0300, support=2)
+        d.request(0)
+        self.assertEqual(d.calls, [(0xb101,)])
+        self.assertEqual(d.request(3, count=248)[2][6], 1)
 
 
 class Holly2ClientTest(unittest.TestCase):
@@ -209,7 +306,7 @@ class Holly2ClientTest(unittest.TestCase):
                 u.reg_write(UC_X86_REG_EDX, 0x80 if character else 0)
             elif ax == 0x4402:
                 self.assertEqual(u.reg_read(UC_X86_REG_BX), 5)
-                self.assertEqual(u.reg_read(UC_X86_REG_CX), 24)
+                self.assertEqual(u.reg_read(UC_X86_REG_CX), 248)
                 u.mem_write(base + dx, record)
                 u.reg_write(UC_X86_REG_AX, len(record))
             elif ah == 0x3e:
@@ -244,6 +341,17 @@ class Holly2ClientTest(unittest.TestCase):
         self.assertIn("1022:780E/0601", output)
         self.assertIn("exact HP board NOT confirmed", output)
         self.assertEqual(calls.count(0x3e), 1)
+        v2 = bytearray(record)
+        v2[4:6] = b"\x02\xf8"
+        v2 += bytes((3, 11, 20, 0))
+        v2 += struct.pack("<BBHHHBBBBHHI", 0x10, 0xff, 0x1022, 0x1707,
+                          0x0604, 0, 3, 4, 0x50, 0x2042, 0x10, 0x10001)
+        v2 += bytes(200)
+        code, output, _ = self.run_client(bytes(v2))
+        self.assertEqual(code, 0)
+        self.assertIn("1022:1707/0604", output)
+        self.assertIn("speed-code=02 width(hex)=04 DLL-active=1", output)
+        self.assertIn("ext100(raw)=00010001", output)
         for rec, char, opened in ((record, False, True), (record, True, False),
                                   (record[:23], True, True),
                                   (b"FAIL" + record[4:], True, True)):
