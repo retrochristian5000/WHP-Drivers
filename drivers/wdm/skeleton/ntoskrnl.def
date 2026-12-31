@@ -1,0 +1,20 @@
+; Every kernel routine the WDM skeleton may import, and nothing else.
+; tools/verify_wdm_sys.py reads this file as its allowlist.
+;
+; [98SE] = listed by the ES1969 Windows 98 SE port, reported working there:
+;          https://github.com/leecher1337/es1969/pull/7 (src/win98/ntoskrnl.def)
+; [WDM]  = basic WDM routine; presence on 98 SE still needs a guest test.
+LIBRARY ntoskrnl.exe
+EXPORTS
+    @IofCallDriver@8                ; [98SE]
+    @IofCompleteRequest@8           ; [98SE]
+    IoAttachDeviceToDeviceStack@8   ; [WDM]
+    IoCreateDevice@28               ; [98SE]
+    IoDeleteDevice@4                ; [98SE]
+    IoDetachDevice@4                ; [WDM]
+    KeInitializeEvent@12            ; [98SE]
+    KeSetEvent@12                   ; [98SE]
+    KeWaitForSingleObject@20        ; [98SE]
+    PoCallDriver@8                  ; [WDM]
+    PoStartNextPowerIrp@4           ; [98SE]
+    memcpy                          ; [98SE]

@@ -1,9 +1,5 @@
 #include "identity.h"
-
-static uint16_t read16(const uint8_t *p)
-{
-    return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
-}
+#include "../../../common/whp_bytes.h"
 
 const char *whp_storage_mode_name(enum whp_storage_pci_mode mode)
 {
@@ -22,8 +18,8 @@ int whp_storage_decode_pci(const uint8_t *cfg, size_t length,
     struct whp_storage_pci_identity candidate;
     if (cfg == 0 || out == 0 || length < WHP_FCH_SATA_PCI_HEADER_BYTES)
         return 0;
-    candidate.vendor = read16(cfg);
-    candidate.device = read16(cfg + 2u);
+    candidate.vendor = whp_le16(cfg);
+    candidate.device = whp_le16(cfg + 2u);
     if (candidate.vendor == 0xffffu || cfg[0x0bu] != 0x01u)
         return 0;
     candidate.subclass = cfg[0x0au];
@@ -50,10 +46,10 @@ int whp_storage_decode_pci(const uint8_t *cfg, size_t length,
         default: break;
         }
     }
-    candidate.command = read16(cfg + 4u);
+    candidate.command = whp_le16(cfg + 4u);
     candidate.revision = cfg[8u];
-    candidate.subsystem_vendor = read16(cfg + 0x2cu);
-    candidate.subsystem_device = read16(cfg + 0x2eu);
+    candidate.subsystem_vendor = whp_le16(cfg + 0x2cu);
+    candidate.subsystem_device = whp_le16(cfg + 0x2eu);
     candidate.irq_line = cfg[0x3cu];
     candidate.irq_pin = cfg[0x3du];
     /* A mode disagreement is an investigation clue, never a driver binding. */

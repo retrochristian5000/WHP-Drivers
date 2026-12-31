@@ -9,6 +9,8 @@ from __future__ import annotations
 from pathlib import Path
 import sys
 
+from whp_inf import InfError, parse
+
 PATH = Path(__file__).resolve().parents[1] / "packaging/win95rtm/RTL8111E.INF"
 SECTIONS = ("version", "manufacturer", "whp.rtl8111e", "strings")
 ACTIVE = {
@@ -36,39 +38,10 @@ COMMENTS_REQUIRED = (
 )
 
 
-class InfError(ValueError):
-    """An INF change may install or bind unsupported hardware."""
-
-
 def validate(text: str) -> None:
-    if len(text) > 32_768 or "\x00" in text or any(ord(c) > 127 for c in text):
-        raise InfError("INF must be small, NUL-free, plain ASCII")
-    sections: dict[str, dict[str, str]] = {}
-    comments: list[str] = []
-    current: str | None = None
-    for line_number, raw_line in enumerate(text.splitlines(), 1):
-        line = raw_line.strip()
-        if not line:
-            continue
-        if line.startswith(";"):
-            comments.append(line[1:].strip())
-            continue
-        if line.startswith("["):
-            if not line.endswith("]") or line.count("[") != 1 or line.count("]") != 1:
-                raise InfError(f"line {line_number}: malformed section declaration")
-            current = line[1:-1].strip().lower()
-            if current not in SECTIONS or current in sections:
-                raise InfError(f"line {line_number}: unexpected or duplicate section {current}")
-            sections[current] = {}
-            continue
-        if current is None or "=" not in line or ";" in line or line.startswith("#"):
-            raise InfError(f"line {line_number}: unexpected active installation directive")
-        key, value = (part.strip() for part in line.split("=", 1))
-        key = key.lower()
-        if not key or not value or key in sections[current]:
-            raise InfError(f"line {line_number}: missing or duplicate INF entry")
-        sections[current][key] = value
-    if tuple(sections) != SECTIONS or sections != ACTIVE:
+    """Allow only exact inert metadata; reject every INF side-effect."""
+    sections, comments = parse(text, SECTIONS)
+    if sections != ACTIVE:
         raise InfError("unsafe network INF change: model/installation metadata differs")
     joined = "\n".join(comments)
     if not all(value in joined for value in COMMENTS_REQUIRED):

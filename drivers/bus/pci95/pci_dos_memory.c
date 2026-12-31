@@ -1,10 +1,5 @@
 #include "pci_dos_memory.h"
-
-static uint32_t load32(const uint8_t *p)
-{
-    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
-           ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
-}
+#include "../../../common/whp_bytes.h"
 
 int whp_pci_dos_read_bar(const uint8_t *cfg, size_t length,
                          unsigned int index, struct whp_pci_dos_bar *out)
@@ -22,7 +17,7 @@ int whp_pci_dos_read_bar(const uint8_t *cfg, size_t length,
         return -1;
     if (index >= max_bars || (cfg[0] == 0xffu && cfg[1] == 0xffu))
         return -1;
-    raw = load32(cfg + 0x10u + 4u * index);
+    raw = whp_le32(cfg + 0x10u + 4u * index);
     if (raw == 0u || raw == UINT32_C(0xffffffff))
         return 0;
     candidate.index = (uint8_t)index;
@@ -35,7 +30,7 @@ int whp_pci_dos_read_bar(const uint8_t *cfg, size_t length,
         if ((raw & 0x06u) == 0x04u) {
             if (index + 1u >= max_bars)
                 return -1;
-            upper = load32(cfg + 0x14u + 4u * index);
+            upper = whp_le32(cfg + 0x14u + 4u * index);
             candidate.is_64 = 1u;
             candidate.slots = 2u;
             candidate.base = (((uint64_t)upper) << 32) |

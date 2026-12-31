@@ -1,5 +1,6 @@
 #include "ndis50_ethernet.h"
 #include "rtl8111e.h"
+#include "../../../common/whp_bytes.h"
 
 static const uint32_t reference_oids[] = {
     WHP_OID_GEN_SUPPORTED_LIST, WHP_OID_GEN_CURRENT_PACKET_FILTER,
@@ -46,12 +47,6 @@ static int broadcast(const uint8_t *a)
 {
     static const uint8_t all[6] = {255,255,255,255,255,255};
     return equal_address(a, all);
-}
-
-static uint32_t get_u32(const uint8_t *b)
-{
-    return (uint32_t)b[0] | ((uint32_t)b[1] << 8) |
-        ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
 }
 
 static void put_u32(uint8_t *b, uint32_t value)
@@ -157,7 +152,7 @@ struct whp_ndis50_oid_result whp_ndis50_ethernet_prepare_set(
             return result(WHP_OID_INVALID_LENGTH, 0, 4u);
         if (!buffer)
             return result(WHP_OID_INVALID_DATA, 0, 0);
-        filter = get_u32(buffer);
+        filter = whp_le32(buffer);
         if (filter & ~WHP_NDIS_ETHERNET_FILTERS)
             return result(WHP_OID_NOT_SUPPORTED, 0, 0);
         copy_state(&next, active);

@@ -1,9 +1,5 @@
 #include "amd12_topology.h"
-
-static uint16_t read16(const uint8_t *p)
-{
-    return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
-}
+#include "../../../common/whp_bytes.h"
 
 const char *whp_amd12_pcie_port_name(enum whp_amd12_pcie_port port)
 {
@@ -44,8 +40,8 @@ int whp_amd12_pcie_decode(const uint8_t *cfg, size_t size,
         cfg[0x0bu] != 0x06u || cfg[0x0au] != 0x04u ||
         (cfg[0x0eu] & 0x7fu) != 1u)
         return 0;
-    vendor = read16(cfg);
-    id = read16(cfg + 2u);
+    vendor = whp_le16(cfg);
+    id = whp_le16(cfg + 2u);
     if (vendor != 0x1022u)
         return 0;
 
@@ -76,7 +72,7 @@ int whp_amd12_pcie_decode(const uint8_t *cfg, size_t size,
     if (pcie_cap_offset >= 0x40u && pcie_cap_offset <= 0xecu &&
         pcie_cap_offset + 0x14u <= size &&
         cfg[pcie_cap_offset] == 0x10u) {
-        link_status = read16(cfg + pcie_cap_offset + 0x12u);
+        link_status = whp_le16(cfg + pcie_cap_offset + 0x12u);
         candidate.pcie_link_status_valid = 1u;
         candidate.negotiated_speed_code = (uint8_t)(link_status & 0x0fu);
         candidate.negotiated_width = (uint8_t)((link_status >> 4) & 0x3fu);

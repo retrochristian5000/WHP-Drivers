@@ -1,14 +1,5 @@
 #include "pci_bridge.h"
-
-static uint16_t rd16(const uint8_t *p)
-{
-    return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
-}
-static uint32_t rd32(const uint8_t *p)
-{
-    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
-           ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
-}
+#include "../../../common/whp_bytes.h"
 
 /* Never follow standard PCI capability pointers outside 0x40..0xff. */
 static enum whp_pci95_cap_status scan_capabilities(
@@ -53,8 +44,8 @@ enum whp_pci95_parse_result whp_pci95_decode_bridge(
     unsigned int io_type, pref_type;
     if (!cfg || !out || length < WHP_PCI95_BRIDGE_HEADER_BYTES)
         return WHP_PCI95_PARSE_BAD_INPUT;
-    b.vendor = rd16(cfg);
-    b.device = rd16(cfg + 2u);
+    b.vendor = whp_le16(cfg);
+    b.device = whp_le16(cfg + 2u);
     if (b.vendor == 0xffffu || b.vendor == 0)
         return WHP_PCI95_PARSE_NO_DEVICE;
     b.revision = cfg[8];
@@ -66,34 +57,34 @@ enum whp_pci95_parse_result whp_pci95_decode_bridge(
         b.subclass != 0x04u)
         return WHP_PCI95_PARSE_NOT_BRIDGE;
 
-    b.command = rd16(cfg + 4u);
-    b.status = rd16(cfg + 6u);
-    b.bar0_raw = rd32(cfg + 0x10);
-    b.bar1_raw = rd32(cfg + 0x14);
+    b.command = whp_le16(cfg + 4u);
+    b.status = whp_le16(cfg + 6u);
+    b.bar0_raw = whp_le32(cfg + 0x10);
+    b.bar1_raw = whp_le32(cfg + 0x14);
     b.primary = cfg[0x18];
     b.secondary = cfg[0x19];
     b.subordinate = cfg[0x1a];
     b.irq_line = cfg[0x3c];
     b.irq_pin = cfg[0x3d];
-    b.bridge_control = rd16(cfg + 0x3e);
+    b.bridge_control = whp_le16(cfg + 0x3e);
 
     /* PCI type-1 memory window has 1 MiB granularity. */
-    b.mem_base = ((uint32_t)(rd16(cfg + 0x20) & 0xfff0u)) << 16;
-    b.mem_limit = (((uint32_t)(rd16(cfg + 0x22) & 0xfff0u)) << 16) |
+    b.mem_base = ((uint32_t)(whp_le16(cfg + 0x20) & 0xfff0u)) << 16;
+    b.mem_limit = (((uint32_t)(whp_le16(cfg + 0x22) & 0xfff0u)) << 16) |
                   0x000fffffu;
     b.mem_window_present = (uint8_t)(b.mem_base <= b.mem_limit);
 
     /* Prefetchable window may use 64-bit extension registers. */
-    pbase = rd16(cfg + 0x24);
-    plimit = rd16(cfg + 0x26);
+    pbase = whp_le16(cfg + 0x24);
+    plimit = whp_le16(cfg + 0x26);
     pref_type = (unsigned int)(pbase & 0x0fu);
     if (pref_type == (unsigned int)(plimit & 0x0fu) && pref_type <= 1u) {
         b.pref_base = ((uint64_t)(pbase & 0xfff0u)) << 16;
         b.pref_limit = (((uint64_t)(plimit & 0xfff0u)) << 16) |
                        UINT64_C(0x000fffff);
         if (pref_type == 1u) {
-            b.pref_base |= ((uint64_t)rd32(cfg + 0x28)) << 32;
-            b.pref_limit |= ((uint64_t)rd32(cfg + 0x2c)) << 32;
+            b.pref_base |= ((uint64_t)whp_le32(cfg + 0x28)) << 32;
+            b.pref_limit |= ((uint64_t)whp_le32(cfg + 0x2c)) << 32;
         }
         b.pref_window_present = (uint8_t)(b.pref_base <= b.pref_limit);
     }
@@ -106,8 +97,8 @@ enum whp_pci95_parse_result whp_pci95_decode_bridge(
         b.io_base = ((uint32_t)(cfg[0x1c] & 0xf0u)) << 8;
         b.io_limit = (((uint32_t)(cfg[0x1d] & 0xf0u)) << 8) | 0xfffu;
         if (io_type == 1u) {
-            b.io_base |= ((uint32_t)rd16(cfg + 0x30)) << 16;
-            b.io_limit |= ((uint32_t)rd16(cfg + 0x32)) << 16;
+            b.io_base |= ((uint32_t)whp_le16(cfg + 0x30)) << 16;
+            b.io_limit |= ((uint32_t)whp_le16(cfg + 0x32)) << 16;
         }
         b.io_window_present = (uint8_t)(b.io_base <= b.io_limit);
     }

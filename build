@@ -277,6 +277,93 @@ smoke_hda() {
     printf '%s\n' "WHP-Drivers: portable HDA and Water Win95 RTM header probes passed (not a driver)"
 }
 
+# Common section: byte readers and EDID decoding shared by every OS and tool.
+# C89 as well as C11, because the 16-bit DOS and Win16 builds use it too.
+test_common() {
+    need cc
+    out_dir="$build_dir/whp-tests"
+    mkdir -p "$out_dir"
+    for std in c89 c11; do
+        cc "-std=$std" -pedantic -Wall -Wextra -Werror \
+            -I"$root/common" \
+            "$root/common/whp_edid.c" \
+            "$root/tests/common-bytes-edid.c" \
+            -o "$out_dir/common-bytes-edid-$std-host-test" ||
+            die "common section $std host compilation failed"
+        "$out_dir/common-bytes-edid-$std-host-test" ||
+            die "common section $std regression failed"
+    done
+}
+
+# WDM skeleton checks that need no Windows, LLVM or Water checkout.
+test_wdm() {
+    need cc
+    need python3
+    out_dir="$build_dir/whp-tests"
+    mkdir -p "$out_dir"
+    wdm_dir="$root/drivers/wdm/skeleton"
+    cc -std=c89 -pedantic -Wall -Wextra -Werror -I"$wdm_dir" \
+        "$wdm_dir/pnp_core.c" "$root/tests/wdm-pnp-core.c" \
+        -o "$out_dir/wdm-pnp-core-host-test" ||
+        die "WDM Plug and Play rules host compilation failed"
+    "$out_dir/wdm-pnp-core-host-test" ||
+        die "WDM Plug and Play rules regression failed"
+    python3 "$root/tools/verify_wdm_inf.py" ||
+        die "WDM skeleton INF safety verification failed"
+    python3 -m unittest discover -s "$root/tests" -p 'test_wdm_*.py' ||
+        die "WDM skeleton INF/image regressions failed"
+}
+
+# Link the WDM skeleton as a real i386 .SYS. It is never loaded here.
+# Windows 98 maps a driver as it lies on disk, so both alignments must match.
+smoke_wdm() {
+    check_tools
+    check_water_revision
+    [ -f "$water_inc/ddk/wdm.h" ] || die "pinned Water lacks ddk/wdm.h"
+    test_wdm
+    wdm_dir="$root/drivers/wdm/skeleton"
+    for unit in driver pnp_core; do
+        "$bin_dir/clang" --target=i386-pc-windows-msvc \
+            -std=c11 -march=pentium -mno-mmx -mno-sse -Os \
+            -ffreestanding -fno-stack-protector -Wall -Wextra -Werror \
+            -isystem "$water_inc" -isystem "$water_inc/msvcrt" -c \
+            "$wdm_dir/$unit.c" -o "$out_dir/whpwdm-$unit.obj" ||
+            die "WDM skeleton compilation failed: $unit.c"
+    done
+    # llvm-ar becomes llvm-dlltool when called by that name.
+    ln -sf "$bin_dir/llvm-ar" "$out_dir/llvm-dlltool"
+    "$out_dir/llvm-dlltool" -m i386 -k -d "$wdm_dir/ntoskrnl.def" \
+        -l "$out_dir/whpwdm-ntoskrnl.lib" ||
+        die "WDM kernel import library creation failed"
+    "$bin_dir/lld-link" /nologo /driver /subsystem:native,5.01 \
+        /osversion:4.10 /entry:DriverEntry@8 /nodefaultlib /machine:x86 \
+        /safeseh:no /base:0x10000 /align:32 /filealign:32 /release \
+        "/out:$out_dir/WHPWDM.SYS" \
+        "$out_dir/whpwdm-driver.obj" "$out_dir/whpwdm-pnp_core.obj" \
+        "$out_dir/whpwdm-ntoskrnl.lib" ||
+        die "WDM skeleton link failed"
+    python3 "$root/tools/verify_wdm_sys.py" "$out_dir/WHPWDM.SYS" ||
+        die "WDM skeleton image rejected"
+    if "$bin_dir/llvm-objdump" -d "$out_dir/WHPWDM.SYS" |
+        grep -Eq '%(xmm|mm|st)'; then
+        die "WDM skeleton uses floating-point, MMX or SSE registers"
+    fi
+    # Give Windows Setup the CR/LF line endings of its own INF files.
+    awk '{ printf "%s\r\n", $0 }' "$root/packaging/wdm/WHPWDM.INF" \
+        > "$out_dir/WHPWDM.INF" || die "WDM INF copy failed"
+    printf '%s\n' "WHP-Drivers: WDM skeleton built (test only; NOT loaded by Windows)"
+}
+
+# Opt-in: run the built .SYS on an emulated CPU with a simulated kernel.
+test_wdm_emulated() {
+    need python3
+    python3 -c 'import unicorn' 2>/dev/null ||
+        die "test-wdm-emulated needs the unicorn Python package"
+    [ -f "$build_dir/whp-tests/WHPWDM.SYS" ] ||
+        die "build the skeleton first: ./build smoke-wdm"
+    python3 "$root/tests/wdm_emulate.py" "$build_dir/whp-tests/WHPWDM.SYS"
+}
+
 smoke_radeon6410d() {
     check_tools
     out_dir="$build_dir/whp-tests"
@@ -298,12 +385,12 @@ smoke_radeon6410d() {
     "$bin_dir/clang" --target=i386-pc-windows-msvc \
         -std=c11 -ffreestanding -fno-builtin -fno-stack-protector \
         -Wall -Wextra -Werror -I"$gpu_dir" -c \
-        "$gpu_dir/dvi_edid.c" -o "$out_dir/radeon6410d-dvi-edid.obj"
+        "$root/common/whp_edid.c" -o "$out_dir/radeon6410d-dvi-edid.obj"
     "$bin_dir/llvm-readobj" --file-headers "$out_dir/radeon6410d-dvi-edid.obj" |
         grep -q 'Machine: IMAGE_FILE_MACHINE_I386' ||
         die "Radeon HD 6410D DVI EDID object is not i386 COFF"
     "$bin_dir/clang" -std=c11 -Wall -Wextra -Werror -I"$gpu_dir" \
-        "$gpu_dir/dvi_edid.c" "$root/tests/radeon6410d-dvi-edid.c" \
+        "$root/common/whp_edid.c" "$root/tests/radeon6410d-dvi-edid.c" \
         -o "$out_dir/radeon6410d-dvi-edid-host-test"
     "$out_dir/radeon6410d-dvi-edid-host-test" ||
         die "Radeon HD 6410D EDID parser regression tests failed"
@@ -1329,6 +1416,10 @@ case "${1:-}" in
     test-le) test_le ;;
     smoke-vxd) smoke_vxd ;;
     smoke-radeon6410d) smoke_radeon6410d ;;
+    smoke-wdm) smoke_wdm ;;
+    test-common) test_common ;;
+    test-wdm) test_wdm ;;
+    test-wdm-emulated) test_wdm_emulated ;;
     smoke-hda) smoke_hda ;;
     test-hda-probe) test_hda_probe ;;
     test-hda-water) test_hda_water_header ;;
@@ -1370,5 +1461,5 @@ case "${1:-}" in
         cd "$root"
         exec python3 -m unittest discover -s tests -p 'test_vxd_format.py'
         ;;
-    *) printf 'Usage: %s {bootstrap|bootstrap-watcom|display-win16-check|display-ddk-check|audio-win16-check|audio-ddk-check|llvm-ndis31-abi-check|llvm-ndis31-core-audit|test-ndis31-llvm|ndis31-ddk-check|ndis31-adapter-check|test-ndis31-adapter|ndis31-ddk-inventory|ndis31-link-inventory|ndis31-link-audit|test-ndis31-libs|test-ndis31-audit|minivdd-check|check|smoke|smoke-vxd|smoke-radeon6410d|smoke-hda|test-hda-probe|test-hda-water|smoke-rtl8111e|test-rtl8111e-pci-snapshot|test-rtl8111e-win98se-pnp|test-rtl8111e-ndis50-ethernet|test-pci95-bridge|test-amd12-pcie-topology|test-pci-dos-memory|test-pci95-bios-read|test-pci-config-registers|test-dos-acpi-scan|test-probe-menu|test-probe-scope|test-dos-memory-survey|test-dos-version|test-dos-legacy-bios|test-fch-sata-identity|test-pci-piix3-ide|test-usb-pci-hci|test-brother-mfc290c|build-brother-mfc290c-macos|probe-brother-mfc290c-macos|probe-system-macos|test-dos-mz|dos-probe-build|dos-pci-build|inf-check|rtl8111e-inf-check|watcom-check|watcom-smoke-vxd|test-le|verify-vxd <file>|test-format}\n' "$0" >&2; exit 2 ;;
+    *) printf 'Usage: %s {bootstrap|bootstrap-watcom|display-win16-check|display-ddk-check|audio-win16-check|audio-ddk-check|llvm-ndis31-abi-check|llvm-ndis31-core-audit|test-ndis31-llvm|ndis31-ddk-check|ndis31-adapter-check|test-ndis31-adapter|ndis31-ddk-inventory|ndis31-link-inventory|ndis31-link-audit|test-ndis31-libs|test-ndis31-audit|minivdd-check|check|smoke|smoke-vxd|smoke-radeon6410d|smoke-wdm|test-common|test-wdm|test-wdm-emulated|smoke-hda|test-hda-probe|test-hda-water|smoke-rtl8111e|test-rtl8111e-pci-snapshot|test-rtl8111e-win98se-pnp|test-rtl8111e-ndis50-ethernet|test-pci95-bridge|test-amd12-pcie-topology|test-pci-dos-memory|test-pci95-bios-read|test-pci-config-registers|test-dos-acpi-scan|test-probe-menu|test-probe-scope|test-dos-memory-survey|test-dos-version|test-dos-legacy-bios|test-fch-sata-identity|test-pci-piix3-ide|test-usb-pci-hci|test-brother-mfc290c|build-brother-mfc290c-macos|probe-brother-mfc290c-macos|probe-system-macos|test-dos-mz|dos-probe-build|dos-pci-build|inf-check|rtl8111e-inf-check|watcom-check|watcom-smoke-vxd|test-le|verify-vxd <file>|test-format}\n' "$0" >&2; exit 2 ;;
 esac

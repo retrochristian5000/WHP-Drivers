@@ -10,8 +10,10 @@ on:
       - build.sh
       - toolchains/llvm-project
       - third_party/water
+      - common/**
       - drivers/**
       - include/**
+      - packaging/wdm/**
       - packaging/win95rtm/**
       - tests/whp-vxd-probe.c
       - tests/i386-abi-probe.c
@@ -82,6 +84,7 @@ jobs:
           test -s "$output/rtl8111e-ndis50-ethernet.obj"
           test -s "$output/hda-probe.obj"
           test -s "$output/radeon6410d-pci-id.obj"
+          test -s "$output/WHPWDM.SYS"
           sh ./build.sh verify-vxd "$output/WHPTEST.VXD"
           {
             printf 'WHP-Drivers commit: %s\n' "$(git rev-parse HEAD)"
@@ -99,6 +102,8 @@ jobs:
           path: |
             .build/llvm-native/whp-tests/*.obj
             .build/llvm-native/whp-tests/*.VXD
+            .build/llvm-native/whp-tests/WHPWDM.SYS
+            .build/llvm-native/whp-tests/WHPWDM.INF
             .build/llvm-native/whp-tests/BUILD-MANIFEST.txt
           if-no-files-found: error
           retention-days: 3

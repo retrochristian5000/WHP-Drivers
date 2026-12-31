@@ -1,4 +1,5 @@
 #include "mfc290c_usb_commands.h"
+#include "../../../common/whp_bytes.h"
 
 enum whp_mfc290c_usb_interface_hint whp_mfc290c_usb_hint_interface(
     uint8_t interface_class, uint8_t interface_subclass,
@@ -34,11 +35,6 @@ enum whp_mfc290c_usb_interface_hint whp_mfc290c_usb_hint_interface(
     }
 }
 
-static uint16_t read_le16(const uint8_t *bytes)
-{
-    return (uint16_t)((uint16_t)bytes[0] | ((uint16_t)bytes[1] << 8));
-}
-
 int whp_mfc290c_usb_classify_setup(
     const uint8_t *setup, size_t length, uint8_t target_interface_class,
     struct whp_mfc290c_usb_setup_report *out)
@@ -51,9 +47,9 @@ int whp_mfc290c_usb_classify_setup(
     }
     result.bm_request_type = setup[0];
     result.b_request = setup[1];
-    result.w_value = read_le16(setup + 2u);
-    result.w_index = read_le16(setup + 4u);
-    result.w_length = read_le16(setup + 6u);
+    result.w_value = whp_le16(setup + 2u);
+    result.w_index = whp_le16(setup + 4u);
+    result.w_length = whp_le16(setup + 6u);
     result.kind = WHP_MFC290C_SETUP_OPAQUE;
     result.name = WHP_MFC290C_USB_REQUEST_UNIDENTIFIED;
     printer = target_interface_class == WHP_MFC290C_USB_PRINTER_CLASS;

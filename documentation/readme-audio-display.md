@@ -353,7 +353,8 @@ References:
 ### DVI/DDC evidence stage — read-only EDID parser
 
 The Radeon identity skeleton now has a second pure-C component:
-`drivers/display/radeon_hd_6410d/dvi_edid.[ch]`. It validates exactly
+`common/whp_edid.[ch]`, shared by every OS since 2026-12-31. The older
+`dvi_edid.h` names still work. It validates exactly
 one **128-byte EDID 1.0–1.4 base block** supplied by a caller, checks the
 8-byte header and checksum, records digital versus analog monitor input,
 and decodes the first detailed timing candidate (pixel clock, active width

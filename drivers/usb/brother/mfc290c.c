@@ -1,9 +1,5 @@
 #include "mfc290c.h"
-
-static uint16_t read_le16(const uint8_t *bytes)
-{
-    return (uint16_t)((uint16_t)bytes[0] | ((uint16_t)bytes[1] << 8));
-}
+#include "../../../common/whp_bytes.h"
 
 enum whp_mfc290c_usb_result whp_mfc290c_identify_usb(
     const uint8_t *descriptor, size_t length,
@@ -18,15 +14,15 @@ enum whp_mfc290c_usb_result whp_mfc290c_identify_usb(
         return WHP_MFC290C_USB_BAD_INPUT;
     }
 
-    identity.vendor_id = read_le16(descriptor + 8u);
-    identity.product_id = read_le16(descriptor + 10u);
+    identity.vendor_id = whp_le16(descriptor + 8u);
+    identity.product_id = whp_le16(descriptor + 10u);
     if (identity.vendor_id != WHP_MFC290C_USB_VENDOR_ID ||
         identity.product_id != WHP_MFC290C_USB_PRODUCT_ID) {
         return WHP_MFC290C_USB_OTHER_DEVICE;
     }
 
-    identity.usb_bcd = read_le16(descriptor + 2u);
-    identity.device_bcd = read_le16(descriptor + 12u);
+    identity.usb_bcd = whp_le16(descriptor + 2u);
+    identity.device_bcd = whp_le16(descriptor + 12u);
     identity.configurations = descriptor[17];
     identity.serial_string_index = descriptor[16];
     *out = identity;

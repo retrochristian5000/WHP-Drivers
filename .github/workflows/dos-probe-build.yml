@@ -13,6 +13,7 @@ on:
       - tools/probe/**
       - tools/verify_dos_mz.py
       - tools/package_dos_probe.py
+      - common/whp_bytes.h
       - drivers/bus/pci95/**
       - drivers/network/rtl8111e/identity.c
       - drivers/network/rtl8111e/rtl8111e.h

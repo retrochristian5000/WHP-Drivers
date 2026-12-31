@@ -9,6 +9,8 @@ from __future__ import annotations
 from pathlib import Path
 import sys
 
+from whp_inf import InfError, parse
+
 SECTIONS = ("version", "manufacturer", "whp.radeonmodels", "strings")
 EXPECTED = {
     "version": {
@@ -26,44 +28,9 @@ EXPECTED = {
 CANDIDATE_IDS = ("PCI\\VEN_1002&DEV_9644", "PCI\\VEN_1002&DEV_9645")
 
 
-class InfError(ValueError):
-    """The Radeon INF is no longer a safe, unbound research skeleton."""
-
-
 def validate(text: str) -> None:
     """Check exact Win95 research metadata; reject *every* added active key."""
-    if "\x00" in text:
-        raise InfError("binary/NUL contents are not an INF file")
-    if any(ord(ch) > 127 for ch in text):
-        raise InfError("research INF must remain plain ASCII")
-    sections: dict[str, dict[str, str]] = {}
-    comments = []
-    current = None
-    for lineno, raw in enumerate(text.splitlines(), 1):
-        line = raw.strip()
-        if not line:
-            continue
-        if line.startswith(";"):
-            comments.append(line[1:].strip())
-            continue
-        if line.startswith("["):
-            if not line.endswith("]"):
-                raise InfError(f"line {lineno}: invalid INF section")
-            current = line[1:-1].strip().lower()
-            if current not in SECTIONS or current in sections:
-                raise InfError(f"line {lineno}: unexpected/duplicate INF section {current}")
-            sections[current] = {}
-            continue
-        if current is None or "=" not in line or ";" in line:
-            raise InfError(f"line {lineno}: malformed/unsafe active INF entry")
-        key, value = (part.strip() for part in line.split("=", 1))
-        key = key.lower()
-        if not key or not value or key in sections[current]:
-            raise InfError(f"line {lineno}: empty/duplicate INF key {key}")
-        sections[current][key] = value
-
-    if tuple(sections) != SECTIONS:
-        raise InfError("required Win95 INF sections missing or reordered")
+    sections, comments = parse(text, SECTIONS)
     if sections != EXPECTED:
         raise InfError("unsafe INF change: exact metadata differs; no install/binding enabled")
     # Protect against an accidental replacement of the unverified IDs or

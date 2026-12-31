@@ -16,7 +16,7 @@ fail() { printf '%s\n' "WHP-Drivers: $*" >&2; exit 1; }
 # Share accepted profile names between configuration and direct selection.
 valid_profile() {
     case "$1" in
-        abi|vxd|radeon6410d|rtl8111e|hda|brother-mfc290c|dos-probe|dos-pci|all)
+        abi|vxd|radeon6410d|rtl8111e|hda|wdm|brother-mfc290c|dos-probe|dos-pci|all)
             return 0 ;;
         *) return 1 ;;
     esac
@@ -30,9 +30,10 @@ WHP-Drivers profiles:
   radeon6410d      Radeon HD 6410D smoke
   rtl8111e         RTL8111E network smoke
   hda              Read-only HDA PCI/ABI smoke; not a sound driver
+  wdm              WDM skeleton .SYS for Windows 98 SE and later; test only
   brother-mfc290c  Offline USB tests; macOS native read-only observer
   dos-probe        16-bit WHPPROBE.EXE build (OpenWatcom required)
-  all              Core ABI/VxD/Radeon/network/HDA smoke; excludes DOS and Brother
+  all              Core ABI/VxD/Radeon/network/HDA/WDM smoke; excludes DOS and Brother
   dos-pci          Legacy name for DOS probe (existing configurations only)
 PROFILES
 }
@@ -143,7 +144,7 @@ menuconfig() {
         case "$choice" in
             1) case "$profile" in abi) profile=vxd ;; vxd) profile=radeon6410d ;;
                   radeon6410d) profile=rtl8111e ;; rtl8111e) profile=hda ;;
-                  hda) profile=brother-mfc290c ;;
+                  hda) profile=wdm ;; wdm) profile=brother-mfc290c ;;
                   brother-mfc290c) profile=dos-probe ;;
                   dos-probe|dos-pci) profile=all ;; all) profile=abi ;; esac ;;
             p|P) choose_profile ;;
@@ -197,6 +198,7 @@ run_profile() {
         radeon6410d) step smoke-radeon6410d ;;
         rtl8111e) step smoke-rtl8111e ;;
         hda) step smoke-hda ;;
+        wdm) step smoke-wdm ;;
         brother-mfc290c) step test-brother-mfc290c
                         if [ "$(uname -s)" = Darwin ]; then
                             step build-brother-mfc290c-macos
@@ -209,7 +211,8 @@ run_profile() {
              run_vxd
              step smoke-radeon6410d
              step smoke-rtl8111e
-             step smoke-hda ;;
+             step smoke-hda
+             step smoke-wdm ;;
     esac
 }
 
@@ -251,6 +254,10 @@ run_fast_tests() {
         step test-hda-probe
         return
     fi
+    if [ "$profile" = wdm ]; then
+        step test-wdm
+        return
+    fi
     if [ "$profile" = dos-pci ] || [ "$profile" = dos-probe ]; then
         run_dos_host_tests
         return
@@ -258,7 +265,10 @@ run_fast_tests() {
     step test-format
     case "$profile" in radeon6410d|rtl8111e|all) step inf-check ;; esac
     case "$profile" in
-        all) step test-hda-probe ;;
+        radeon6410d) step test-common ;;
+        all) step test-common
+             step test-hda-probe
+             step test-wdm ;;
     esac
     case "$profile" in
         rtl8111e|all)
@@ -276,7 +286,7 @@ run_tests() {
         run_profile
         return
     fi
-    if [ "$profile" = hda ]; then
+    if [ "$profile" = hda ] || [ "$profile" = wdm ]; then
         run_profile
         return
     fi

@@ -1,9 +1,5 @@
 #include "pci_hci.h"
-
-static uint16_t whp_usb_read16(const uint8_t *p)
-{
-    return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
-}
+#include "../../common/whp_bytes.h"
 
 static enum whp_usb_hci whp_usb_from_pi(unsigned int prog_if)
 {
@@ -50,8 +46,8 @@ int whp_usb_pci_hci_decode(const uint8_t *cfg, size_t length,
     struct whp_usb_pci_hci candidate;
     if (cfg == 0 || out == 0 || length < WHP_USB_PCI_HEADER_BYTES)
         return 0;
-    candidate.vendor = whp_usb_read16(cfg);
-    candidate.device = whp_usb_read16(cfg + 2u);
+    candidate.vendor = whp_le16(cfg);
+    candidate.device = whp_le16(cfg + 2u);
     if (candidate.vendor == 0xffffu || candidate.vendor == 0u ||
         cfg[0x0bu] != 0x0cu || cfg[0x0au] != 0x03u ||
         (cfg[0x0eu] & 0x7fu) != 0u || cfg[9u] == 0xfeu)
@@ -77,10 +73,10 @@ int whp_usb_pci_hci_decode(const uint8_t *cfg, size_t length,
             break; /* Other families require explicit evidence. */
         }
     }
-    candidate.command = whp_usb_read16(cfg + 4u);
+    candidate.command = whp_le16(cfg + 4u);
     candidate.revision = cfg[8u];
-    candidate.subsystem_vendor = whp_usb_read16(cfg + 0x2cu);
-    candidate.subsystem_device = whp_usb_read16(cfg + 0x2eu);
+    candidate.subsystem_vendor = whp_le16(cfg + 0x2cu);
+    candidate.subsystem_device = whp_le16(cfg + 0x2eu);
     candidate.irq_line = cfg[0x3cu];
     candidate.irq_pin = cfg[0x3du];
     candidate.id_pi_conflict = (uint8_t)(

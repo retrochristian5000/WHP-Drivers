@@ -1,7 +1,7 @@
 # Design: common section and Windows 98 SE display driver
 
-**Status:** proposed 2026-12-31, awaiting approval. No driver code has been
-written. Paths are relative to the repository root.
+**Status:** approved 2026-12-31. Step 1 is done; the display driver is not
+started. Paths are relative to the repository root.
 
 ## Goal
 
@@ -11,7 +11,7 @@ written. Paths are relative to the repository root.
 **Assumed purpose, to be corrected if wrong:** a usable Windows 98 SE desktop
 on the HP Pavilion p6-2310 (Radeon HD 6410D candidate), not 3D gaming.
 
-## Starting point
+## Starting point (before step 1)
 
 | Finding | Evidence | Consequence |
 | --- | --- | --- |
@@ -36,8 +36,9 @@ USB class codes and PCI class codes; DOS memory and macOS memory reports.
 | Layer | Location | Shared by |
 | --- | --- | --- |
 | 1. Common | `common/` | Every OS and tool: DOS, macOS, Windows 95, Windows 98 SE |
-| 2. OS family | `drivers/display/win9x/` | Windows 95 and Windows 98 SE |
-| 3. Per OS | `packaging/win95rtm/`, `packaging/win98se/` | Nothing; only what truly differs |
+| 2. OS family, display | `drivers/display/win9x/` | Windows 95 and Windows 98 SE |
+| 2. OS family, WDM | `drivers/wdm/` | Windows 98 SE, Me, 2000 and XP |
+| 3. Per OS | `packaging/wdm/`, `packaging/win95rtm/`, `packaging/win98se/` | Nothing; only what truly differs |
 
 A layer may use the layers above it in this table, never those below it.
 
@@ -45,7 +46,7 @@ A layer may use the layers above it in this table, never those below it.
 
 | File | Replaces |
 | --- | --- |
-| `common/whp_bytes.h` | The 16 little-endian reader copies |
+| `common/whp_bytes.h` | The 16 little-endian reader copies, plus one added since |
 | `common/whp_edid.{c,h}` | `dvi_edid.{c,h}`; the old Radeon names stay as aliases |
 | `tools/whp_inf.py` | The parser repeated in both INF checkers |
 
@@ -60,7 +61,10 @@ Constraints:
 
 ### Layer 2 contents
 
-One driver pair serves both systems: a Win16 `.DRV` and a 32-bit `.VXD`.
+The WDM lane has its own page: [WDM skeleton](wdm-skeleton.md). WDM does not
+cover display drivers, so the display lane stays separate.
+
+One display driver pair serves both systems: a Win16 `.DRV` and a 32-bit `.VXD`.
 VMDisp9x already declares version `400h`. Velocity9x reports that Windows 95
 rejected its mini-VDD stamped `40Ah`, and that a `400h` build loaded on both.
 
@@ -90,8 +94,8 @@ Velocity9x is GPLv3, so it is a reference only. No code is copied from it.
 
 ## Order of work
 
-1. **Common section.** Add tests first, then replace duplicates one module at
-   a time. Every existing test must still pass.
+1. **Common section and WDM skeleton. Done 2026-12-31.** The byte readers, EDID
+   decoder and INF parser are shared, and the existing tests still pass.
 2. **Driver build.** Add an opt-in build target using the pinned OpenWatcom
    fork, with NE and LE format checks on the output.
 3. **Windows 98 SE in QEMU.** The INF binds only to QEMU's standard VGA

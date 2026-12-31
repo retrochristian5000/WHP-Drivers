@@ -1,14 +1,5 @@
 #include "hda_probe.h"
-
-static uint16_t read16(const uint8_t *p)
-{
-    return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
-}
-static uint32_t read32(const uint8_t *p)
-{
-    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
-           ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
-}
+#include "../../../common/whp_bytes.h"
 
 enum whp_hda_pci_result whp_hda_decode_pci(
     const uint8_t *config, size_t length, struct whp_hda_pci *out)
@@ -16,8 +7,8 @@ enum whp_hda_pci_result whp_hda_decode_pci(
     struct whp_hda_pci s = {0};
     if (!config || !out || length < WHP_HDA_PCI_BYTES)
         return WHP_HDA_PCI_BAD_INPUT;
-    s.vendor = read16(config);
-    s.device = read16(config + 2u);
+    s.vendor = whp_le16(config);
+    s.device = whp_le16(config + 2u);
     if (s.vendor == 0xffffu || s.vendor == 0u)
         return WHP_HDA_PCI_NO_DEVICE;
     /* A bridge/header type 1 is not a type-0 audio endpoint. */
@@ -27,17 +18,17 @@ enum whp_hda_pci_result whp_hda_decode_pci(
         config[0x09u] != WHP_HDA_PCI_PROGIF)
         return WHP_HDA_PCI_NOT_HDA;
 
-    s.command = read16(config + 4u);
-    s.status = read16(config + 6u);
+    s.command = whp_le16(config + 4u);
+    s.status = whp_le16(config + 6u);
     s.pci_revision = config[8u];
     s.programming_interface = config[9u];
     s.multifunction = (uint8_t)((config[0xeu] & 0x80u) != 0u);
-    s.subsystem_vendor = read16(config + 0x2cu);
-    s.subsystem_device = read16(config + 0x2eu);
+    s.subsystem_vendor = whp_le16(config + 0x2cu);
+    s.subsystem_device = whp_le16(config + 0x2eu);
     s.irq_line = config[0x3cu];
     s.irq_pin = config[0x3du];
-    s.bar0_raw = read32(config + 0x10u);
-    s.bar1_raw = read32(config + 0x14u);
+    s.bar0_raw = whp_le32(config + 0x10u);
+    s.bar1_raw = whp_le32(config + 0x14u);
     /* A BAR is only a firmware/OS assignment hint. Never access it here. */
     if (s.bar0_raw == 0u || s.bar0_raw == UINT32_MAX) {
         s.bar_kind = WHP_HDA_BAR_UNASSIGNED;
@@ -68,7 +59,7 @@ enum whp_hda_regs_result whp_hda_decode_regs(
     struct whp_hda_regs s = {0};
     if (!regs || !out || length < WHP_HDA_MMIO_BYTES)
         return WHP_HDA_REGS_BAD_INPUT;
-    s.gcap = read16(regs);
+    s.gcap = whp_le16(regs);
     s.minor = regs[2u];
     s.major = regs[3u];
     if (s.major != 1u)
@@ -81,8 +72,8 @@ enum whp_hda_regs_result whp_hda_decode_regs(
     s.bidir_streams = (uint8_t)((s.gcap >> 3) & 0x1fu);
     s.serial_data_outputs = (uint8_t)(1u << ((s.gcap >> 1) & 3u));
     s.supports_64bit = (uint8_t)(s.gcap & 1u);
-    s.gctl = read32(regs + 0x08u);
-    s.statests = read16(regs + 0x0eu);
+    s.gctl = whp_le32(regs + 0x08u);
+    s.statests = whp_le16(regs + 0x0eu);
     /* Bits 6,5,4 are supported 256,16,2-entry ring sizes; the
      * lower two bits are selected size and MUST NOT be confused with
      * hardware capability. We never select or initialize a ring here.

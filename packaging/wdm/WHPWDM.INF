@@ -1,0 +1,55 @@
+; WHP WDM skeleton - TEST ONLY. Use it in a disposable virtual machine.
+; STATUS: never yet loaded by a real Windows 98 SE, Me, 2000 or XP.
+; Installs a virtual device through Add New Hardware. *WHP0001 is a made-up
+; test ID; no PCI or USB hardware is matched and none is touched.
+; Windows 95 RTM has no WDM loader. Do not use this file there.
+; This is NOT a display driver.
+
+[Version]
+Signature="$CHICAGO$"
+Class=System
+ClassGuid={4d36e97d-e325-11ce-bfc1-08002be10318}
+Provider=%WHP%
+DriverVer=12/31/2026,0.1.0.0
+
+[DestinationDirs]
+DefaultDestDir=10,system32\drivers
+
+[SourceDisksNames]
+1=%Disk%,,0
+
+[SourceDisksFiles]
+WHPWDM.SYS=1
+
+[Manufacturer]
+%WHP%=WHP.Models
+
+[WHP.Models]
+%Device%=WHPWDM,*WHP0001
+
+; Windows 98 SE and Me: NTKERN loads the driver named by NTMPDriver.
+[WHPWDM]
+CopyFiles=@WHPWDM.SYS
+AddReg=WHPWDM.Reg
+
+[WHPWDM.Reg]
+HKR,,DevLoader,,*ntkern
+HKR,,NTMPDriver,,WHPWDM.SYS
+
+; 32-bit Windows 2000 and later: a demand-start kernel service.
+[WHPWDM.NTx86]
+CopyFiles=@WHPWDM.SYS
+
+[WHPWDM.NTx86.Services]
+AddService=WHPWDM,0x00000002,WHPWDM.Service
+
+[WHPWDM.Service]
+ServiceType=1
+StartType=3
+ErrorControl=1
+ServiceBinary=%10%\system32\drivers\WHPWDM.SYS
+
+[Strings]
+WHP="WHP-Drivers (test only)"
+Disk="WHP WDM skeleton test disk"
+Device="WHP WDM skeleton (virtual test device)"

@@ -1,15 +1,6 @@
 #include "pci_snapshot.h"
 #include <string.h>
-
-static uint16_t read16(const uint8_t *p)
-{
-    return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
-}
-
-static uint32_t read32(const uint8_t *p)
-{
-    return (uint32_t)read16(p) | ((uint32_t)read16(p + 2u) << 16);
-}
+#include "../../../common/whp_bytes.h"
 
 const char *whp_piix3_decode_name(enum whp_piix3_decode_state state)
 {
@@ -26,11 +17,11 @@ int whp_piix3_ide_decode(const uint8_t *cfg, size_t size,
     struct whp_piix3_ide_snapshot r;
     unsigned int i;
     if (!cfg || !out || (size != 64u && size != 256u) ||
-        read16(cfg) != 0x8086u || read16(cfg + 2u) != 0x7010u)
+        whp_le16(cfg) != 0x8086u || whp_le16(cfg + 2u) != 0x7010u)
         return 0;
 
     memset(&r, 0, sizeof(r));
-    r.command = read16(cfg + 4u);
+    r.command = whp_le16(cfg + 4u);
     r.prog_if = cfg[9u];
     /* Intel 290550-001: class 010180h, header layout 0. Report
      * disagreement independently rather than binding by name alone. */
@@ -40,7 +31,7 @@ int whp_piix3_ide_decode(const uint8_t *cfg, size_t size,
 
     r.io_enabled = (uint8_t)((r.command & 1u) != 0u);
     r.bus_master_enabled = (uint8_t)((r.command & 4u) != 0u);
-    r.bmiba_raw = read32(cfg + 0x20u);
+    r.bmiba_raw = whp_le32(cfg + 0x20u);
     /* BMIBA is a 16-byte I/O aperture. Bits 31:16 and 3:1 are
      * reserved, bit 0 is 1; reset reads 1 with no assigned base. */
     r.bmiba_format_valid = (uint8_t)(r.class_contract_ok &&
@@ -57,7 +48,7 @@ int whp_piix3_ide_decode(const uint8_t *cfg, size_t size,
         c->legacy_irq = (uint8_t)(14u + i);
         if (r.class_contract_ok && size == 256u) {
             c->timing_present = 1u;
-            c->idetim = read16(cfg + 0x40u + i * 2u);
+            c->idetim = whp_le16(cfg + 0x40u + i * 2u);
             c->expected_decode = r.io_enabled && (c->idetim & 0x8000u) ?
                 WHP_PIIX3_DECODE_ENABLED : WHP_PIIX3_DECODE_DISABLED;
         } else if (r.class_contract_ok && !r.io_enabled) {

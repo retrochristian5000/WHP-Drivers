@@ -1,19 +1,9 @@
 #include "rtl8111e.h"
+#include "../../../common/whp_bytes.h"
 
 /* PCI configuration snapshots come from another trusted, read-only
  * inventory source. Decode bytes explicitly; never cast to a packed struct.
  */
-static uint16_t pci_read_le16(const uint8_t *p)
-{
-    return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
-}
-
-static uint32_t pci_read_le32(const uint8_t *p)
-{
-    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
-           ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
-}
-
 static enum whp_rtl8111e_pci_caps_state
 pci_scan_caps(const uint8_t *cfg, size_t length,
               struct whp_rtl8111e_pci_snapshot *s)
@@ -61,8 +51,8 @@ whp_rtl8111e_decode_pci_snapshot(const uint8_t *cfg, size_t length,
     if (!cfg || !snapshot || length < WHP_RTL8111E_PCI_HEADER_BYTES)
         return WHP_PCI_SNAPSHOT_BAD_INPUT;
 
-    s.id.vendor = pci_read_le16(cfg);
-    s.id.device = pci_read_le16(cfg + 2u);
+    s.id.vendor = whp_le16(cfg);
+    s.id.device = whp_le16(cfg + 2u);
     if (s.id.vendor == 0xffffu || s.id.vendor == 0u)
         return WHP_PCI_SNAPSHOT_NO_DEVICE;
     s.header_type = (uint8_t)(cfg[0x0eu] & 0x7fu);
@@ -74,12 +64,12 @@ whp_rtl8111e_decode_pci_snapshot(const uint8_t *cfg, size_t length,
     s.programming_interface = cfg[0x09u];
     s.id.subclass = cfg[0x0au];
     s.id.class_code = cfg[0x0bu];
-    s.command = pci_read_le16(cfg + 0x04u);
-    s.status = pci_read_le16(cfg + 0x06u);
+    s.command = whp_le16(cfg + 0x04u);
+    s.status = whp_le16(cfg + 0x06u);
     for (i = 0; i < 6u; ++i)
-        s.raw_bar[i] = pci_read_le32(cfg + 0x10u + i * 4u);
-    s.subsystem_vendor = pci_read_le16(cfg + 0x2cu);
-    s.subsystem_device = pci_read_le16(cfg + 0x2eu);
+        s.raw_bar[i] = whp_le32(cfg + 0x10u + i * 4u);
+    s.subsystem_vendor = whp_le16(cfg + 0x2cu);
+    s.subsystem_device = whp_le16(cfg + 0x2eu);
     s.irq_line = cfg[0x3cu];
     s.irq_pin = cfg[0x3du];
     s.family = whp_rtl8111e_identify_pci(&s.id);

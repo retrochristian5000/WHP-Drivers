@@ -37,7 +37,7 @@ printf 'smoke-rtl8111e\n' > "$tmp/expected"
 cmp "$tmp/expected" "$WHP_TEST_LOG" >/dev/null || exit 1
 : > "$WHP_TEST_LOG"
 WHP_DRIVER_PROFILE=all "$tmp/build.sh" build
-printf 'smoke\ntest-format\ntest-le\nwatcom-smoke-vxd\nsmoke-radeon6410d\nsmoke-rtl8111e\nsmoke-hda\n' > "$tmp/expected"
+printf 'smoke\ntest-format\ntest-le\nwatcom-smoke-vxd\nsmoke-radeon6410d\nsmoke-rtl8111e\nsmoke-hda\nsmoke-wdm\n' > "$tmp/expected"
 cmp "$tmp/expected" "$WHP_TEST_LOG" >/dev/null || exit 1
 
 # HDA is a separate profile. Fast tests never bootstrap LLVM or Watcom.
@@ -53,6 +53,14 @@ cmp "$tmp/expected" "$WHP_TEST_LOG" >/dev/null || exit 1
 WHP_DRIVER_PROFILE=hda "$tmp/build.sh" plan > "$tmp/hda-plan"
 [ ! -s "$WHP_TEST_LOG" ] || exit 1
 grep -Fx '  ./build smoke-hda' "$tmp/hda-plan" >/dev/null || exit 1
+
+# WDM is a separate profile; its fast tests need no LLVM or Water checkout.
+: > "$WHP_TEST_LOG"
+WHP_DRIVER_PROFILE=wdm "$tmp/build.sh" build
+WHP_DRIVER_PROFILE=wdm "$tmp/build.sh" test
+WHP_DRIVER_PROFILE=wdm "$tmp/build.sh" test-fast
+printf 'smoke-wdm\nsmoke-wdm\ntest-wdm\n' > "$tmp/expected"
+cmp "$tmp/expected" "$WHP_TEST_LOG" >/dev/null || exit 1
 
 # Brother profile stays portable: Linux runs synthetic tests; macOS additionally
 # builds the read-only native IOKit tool. Mock uname to verify both dispatch paths.
@@ -124,7 +132,7 @@ grep -Fx '  ./build dos-probe-build' "$tmp/probe-plan" >/dev/null || exit 1
 # and avoid unexpected changes when the user enters an invalid value.
 "$tmp/build.sh" profiles > "$tmp/profiles"
 grep -F 'dos-probe        16-bit WHPPROBE.EXE' "$tmp/profiles" >/dev/null
-grep -F 'all              Core ABI/VxD/Radeon/network/HDA smoke; excludes DOS and Brother' "$tmp/profiles" >/dev/null
+grep -F 'all              Core ABI/VxD/Radeon/network/HDA/WDM smoke; excludes DOS and Brother' "$tmp/profiles" >/dev/null
 "$tmp/build.sh" --help > "$tmp/help"
 grep -F 'Discover and configure:' "$tmp/help" >/dev/null
 grep -F 'Build and test:' "$tmp/help" >/dev/null
@@ -220,11 +228,11 @@ printf 'inf-check\ntest-format\ntest-le\ntest-pci95-bios-read\ntest-dos-mz\ntest
 cmp "$tmp/expected" "$WHP_TEST_LOG" >/dev/null || exit 1
 : > "$WHP_TEST_LOG"
 WHP_DRIVER_PROFILE=radeon6410d "$tmp/build.sh" test-fast
-printf 'test-format\ninf-check\n' > "$tmp/expected"
+printf 'test-format\ninf-check\ntest-common\n' > "$tmp/expected"
 cmp "$tmp/expected" "$WHP_TEST_LOG" >/dev/null || exit 1
 : > "$WHP_TEST_LOG"
 WHP_DRIVER_PROFILE=all "$tmp/build.sh" test
-printf 'inf-check\ntest-pci95-bios-read\ntest-dos-mz\ntest-ndis31-audit\ntest-ndis31-libs\ntest-ndis31-adapter\ntest-ndis31-llvm\nsmoke\ntest-format\ntest-le\nsmoke-vxd\nsmoke-radeon6410d\nsmoke-rtl8111e\nsmoke-hda\n' > "$tmp/expected"
+printf 'inf-check\ntest-pci95-bios-read\ntest-dos-mz\ntest-ndis31-audit\ntest-ndis31-libs\ntest-ndis31-adapter\ntest-ndis31-llvm\nsmoke\ntest-format\ntest-le\nsmoke-vxd\nsmoke-radeon6410d\nsmoke-rtl8111e\nsmoke-hda\nsmoke-wdm\n' > "$tmp/expected"
 cmp "$tmp/expected" "$WHP_TEST_LOG" >/dev/null || exit 1
 
 # The read-only build plan and real backend execution share target order.
@@ -244,6 +252,7 @@ WHP-Drivers: selected build plan (all)
   ./build smoke-radeon6410d
   ./build smoke-rtl8111e
   ./build smoke-hda
+  ./build smoke-wdm
 PLAN
 cmp "$tmp/plan" "$tmp/expected-plan" >/dev/null || exit 1
 WHP_DRIVER_PROFILE=all WHP_DRIVER_BOOTSTRAP=both "$tmp/build.sh" build

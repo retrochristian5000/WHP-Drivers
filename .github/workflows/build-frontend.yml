@@ -14,7 +14,15 @@ on:
       - tools/verify_*_inf.py
       - tests/test_*_inf.py
       - drivers/bus/pci95/**
+      - common/**
       - drivers/audio/hda/**
+      - drivers/wdm/**
+      - packaging/wdm/**
+      - tests/common-*.c
+      - tests/test_wdm_*.py
+      - tests/wdm-*.c
+      - tools/verify_wdm_sys.py
+      - tools/whp_inf.py
       - tests/hda-probe.c
       - tests/hda-water-header.c
       - tests/win95-hda-vxd-header.c
@@ -51,7 +59,15 @@ on:
       - tools/verify_*_inf.py
       - tests/test_*_inf.py
       - drivers/bus/pci95/**
+      - common/**
       - drivers/audio/hda/**
+      - drivers/wdm/**
+      - packaging/wdm/**
+      - tests/common-*.c
+      - tests/test_wdm_*.py
+      - tests/wdm-*.c
+      - tools/verify_wdm_sys.py
+      - tools/whp_inf.py
       - tests/hda-probe.c
       - tests/hda-water-header.c
       - tests/win95-hda-vxd-header.c
@@ -105,6 +121,7 @@ jobs:
           WHP_DRIVER_PROFILE=rtl8111e sh ./build.sh test-fast
           WHP_DRIVER_PROFILE=dos-pci sh ./build.sh test-fast
           WHP_DRIVER_PROFILE=hda sh ./build.sh test-fast
+          WHP_DRIVER_PROFILE=wdm sh ./build.sh test-fast
       - name: Pinned Water HDA header contract (header-only fetch)
         shell: bash
         run: |
