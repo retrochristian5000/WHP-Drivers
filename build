@@ -678,6 +678,11 @@ dos_probe_build() {
             die "DOS memory survey compilation failed"
         "$watcom_bin_dir/wcc" -zq -wx -bt=dos -ms \
             "-i=$root/tools/dos" \
+            "-fo=$out_dir/acpi_scan.obj" \
+            "$root/tools/dos/acpi_scan.c" || \
+            die "DOS ACPI scanner compilation failed"
+        "$watcom_bin_dir/wcc" -zq -wx -bt=dos -ms \
+            "-i=$root/tools/dos" \
             "-fo=$out_dir/probe_menu.obj" \
             "$root/tools/dos/probe_menu.c" || \
             die "DOS probe menu compilation failed"
@@ -710,6 +715,7 @@ dos_probe_build() {
             "file $out_dir/dos_version.obj" \
             "file $out_dir/legacy_bios.obj" \
             "file $out_dir/whpprobe.obj" \
+            "file $out_dir/acpi_scan.obj" \
             "file $out_dir/probe_menu.obj" \
             "file $out_dir/probe_scope.obj" \
             "file $out_dir/memory_survey.obj" \
@@ -737,6 +743,21 @@ test_dos_memory_survey() {
         die "DOS memory survey host compilation failed"
     "$out_dir/dos-memory-survey-host-test" ||
         die "DOS memory survey synthetic regression failed"
+}
+
+# Synthetic ACPI scan: no real physical memory reads.
+test_dos_acpi_scan() {
+    need cc
+    out_dir="$build_dir/whp-tests"
+    mkdir -p "$out_dir"
+    cc -std=c89 -Wall -Wextra -Werror -Wpedantic \
+        -I"$root/tools/dos" \
+        "$root/tools/dos/acpi_scan.c" \
+        "$root/tests/dos-acpi-scan.c" \
+        -o "$out_dir/dos-acpi-scan-host-test" ||
+        die "DOS ACPI host compilation failed"
+    "$out_dir/dos-acpi-scan-host-test" ||
+        die "DOS ACPI regression failed"
 }
 
 # Shared, host-only provenance regression; C89 for OpenWatcom compatibility.
@@ -1320,6 +1341,7 @@ case "${1:-}" in
     test-pci-dos-memory) test_pci_dos_memory ;;
     test-pci95-bios-read) test_pci95_bios_read ;;
     test-pci-config-registers) test_pci_config_registers ;;
+    test-dos-acpi-scan) test_dos_acpi_scan ;;
     test-probe-menu) test_probe_menu ;;
     test-probe-scope) test_probe_scope ;;
     test-dos-memory-survey) test_dos_memory_survey ;;
@@ -1348,5 +1370,5 @@ case "${1:-}" in
         cd "$root"
         exec python3 -m unittest discover -s tests -p 'test_vxd_format.py'
         ;;
-    *) printf 'Usage: %s {bootstrap|bootstrap-watcom|display-win16-check|display-ddk-check|audio-win16-check|audio-ddk-check|llvm-ndis31-abi-check|llvm-ndis31-core-audit|test-ndis31-llvm|ndis31-ddk-check|ndis31-adapter-check|test-ndis31-adapter|ndis31-ddk-inventory|ndis31-link-inventory|ndis31-link-audit|test-ndis31-libs|test-ndis31-audit|minivdd-check|check|smoke|smoke-vxd|smoke-radeon6410d|smoke-hda|test-hda-probe|test-hda-water|smoke-rtl8111e|test-rtl8111e-pci-snapshot|test-rtl8111e-win98se-pnp|test-rtl8111e-ndis50-ethernet|test-pci95-bridge|test-amd12-pcie-topology|test-pci-dos-memory|test-pci95-bios-read|test-pci-config-registers|test-probe-menu|test-probe-scope|test-dos-memory-survey|test-dos-version|test-dos-legacy-bios|test-fch-sata-identity|test-pci-piix3-ide|test-usb-pci-hci|test-brother-mfc290c|build-brother-mfc290c-macos|probe-brother-mfc290c-macos|probe-system-macos|test-dos-mz|dos-probe-build|dos-pci-build|inf-check|rtl8111e-inf-check|watcom-check|watcom-smoke-vxd|test-le|verify-vxd <file>|test-format}\n' "$0" >&2; exit 2 ;;
+    *) printf 'Usage: %s {bootstrap|bootstrap-watcom|display-win16-check|display-ddk-check|audio-win16-check|audio-ddk-check|llvm-ndis31-abi-check|llvm-ndis31-core-audit|test-ndis31-llvm|ndis31-ddk-check|ndis31-adapter-check|test-ndis31-adapter|ndis31-ddk-inventory|ndis31-link-inventory|ndis31-link-audit|test-ndis31-libs|test-ndis31-audit|minivdd-check|check|smoke|smoke-vxd|smoke-radeon6410d|smoke-hda|test-hda-probe|test-hda-water|smoke-rtl8111e|test-rtl8111e-pci-snapshot|test-rtl8111e-win98se-pnp|test-rtl8111e-ndis50-ethernet|test-pci95-bridge|test-amd12-pcie-topology|test-pci-dos-memory|test-pci95-bios-read|test-pci-config-registers|test-dos-acpi-scan|test-probe-menu|test-probe-scope|test-dos-memory-survey|test-dos-version|test-dos-legacy-bios|test-fch-sata-identity|test-pci-piix3-ide|test-usb-pci-hci|test-brother-mfc290c|build-brother-mfc290c-macos|probe-brother-mfc290c-macos|probe-system-macos|test-dos-mz|dos-probe-build|dos-pci-build|inf-check|rtl8111e-inf-check|watcom-check|watcom-smoke-vxd|test-le|verify-vxd <file>|test-format}\n' "$0" >&2; exit 2 ;;
 esac

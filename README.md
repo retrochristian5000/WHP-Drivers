@@ -84,7 +84,8 @@ headers or hardware I/O. The executable formats, compilers,
 runtime entry points and hardware access remain separate:
 
 - **DOS:** 16-bit OpenWatcom MZ `WHPPROBE.EXE`, BIOS/PCI
-  scanning, COM/LPT/memory discovery and DOS menu, all under
+  scanning, COM/LPT/memory discovery, explicit ACPI RSDP scan (/C)
+  and DOS menu, all under
   `tools/dos/`. PCI USB-controller detection does **not**
   enumerate connected USB printers.
 - **macOS:** native user-space Mach-O
@@ -95,7 +96,7 @@ runtime entry points and hardware access remain separate:
   Registry observations do **not** claim raw PCI/USB
   descriptors or functional driver support.
 
-Both tools keep their existing arguments. The shared source line
+Existing arguments remain supported. The shared source line
 uses `usbDevices=not-enumerated` for DOS, `registry-only`
 for the Mac's USB observer, and `not-queried` for the Mac's
 `--architecture-only` mode. It never reports a peripheral
@@ -104,6 +105,7 @@ from a DOS PCI-controller observation.
 ```sh
 ./build test-probe-scope        # pure C89, no hardware access
 ./build test-probe-menu         # DOS menu + shared scope test
+./build test-dos-acpi-scan       # synthetic ACPI firmware scan
 ./build test-brother-mfc290c    # USB model tests + shared scope test
 ./build.sh probe-system-macos   # macOS kernel, memory, PCI and serial services
 ```

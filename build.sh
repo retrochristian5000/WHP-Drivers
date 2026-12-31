@@ -226,6 +226,7 @@ run_dos_host_tests() {
     step test-pci-dos-memory
     step test-pci95-bios-read
     step test-pci-config-registers
+    step test-dos-acpi-scan
     step test-probe-menu
     step test-dos-memory-survey
     step test-rtl8111e-pci-snapshot

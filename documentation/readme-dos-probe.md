@@ -408,6 +408,33 @@ the modern BIOS E820 physical-memory map. Windows 95 driver ownership
 and physical memory stability remain unverified. The /R and /A reports
 are unchanged; the memory survey is an additional opt-in report.
 
+#### Explicit legacy ACPI firmware scan
+
+Run `WHPPROBE.EXE /C` (or `--acpi`), or choose **DOS version and
+memory** and press C. The scan is independent of the PCI BIOS and does
+not run during the existing default or redirected PCI report.
+
+Following [ACPI 6.5 §5.2.5.1 and §5.2.5.3](https://uefi.org/specs/ACPI/6.5/05_ACPI_Software_Programming_Model.html#root-system-description-pointer-rsdp),
+the utility examines 16-byte boundaries in the first KiB of a credible
+EBDA (BDA 0040:000E, bounded by INT 12h and the VGA aperture), then
+the E0000h–FFFFFh firmware window if needed. It requires the complete
+eight-byte signature and ACPI 1.0 checksum. Revision 2 and later also
+require a valid extended length and complete extended checksum. The
+scan admits at most 4096 bytes per candidate and refuses to read beyond
+the selected window. A corrupt candidate cannot prevent later matches.
+
+The report gives the RSDP address, revision and advertised RSDT/XSDT
+addresses, including both halves of the latter. It does **not** follow
+these pointers, map extended memory, evaluate AML, read ACPI hardware
+registers or change power state. A valid RSDP is firmware publication
+evidence, not proof that DOS or Windows is using ACPI. A negative
+scan does not rule out UEFI-only publication or a virtual DOS memory
+view. Exit 0 means a valid RSDP was found; 1 means none was validated.
+Use a real-mode DOS environment; virtual DOS mappings may differ.
+
+`./build test-dos-acpi-scan` exercises synthetic memory only; DOS CI
+compiles/links the scanner into the actual WHPPROBE MZ executable.
+
 #### Interactive DOS diagnostics menu
 
 `WHPPROBE.EXE` now opens an MSD-style **read-only** text menu when standard

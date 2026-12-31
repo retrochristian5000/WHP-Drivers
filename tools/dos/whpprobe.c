@@ -16,6 +16,7 @@
 #include "memory_survey.h"
 #include "pci_config_report.h"
 #include "probe_menu.h"
+#include "acpi_scan.h"
 #include "amd12_topology.h"
 #include "rtl8111e.h"
 #include "dos_version.h"
@@ -234,6 +235,57 @@ static unsigned int bios_conventional_memory_kb(void)
     if (outregs.w.ax < 64u || outregs.w.ax > 1024u)
         return 0u;
     return (unsigned int)outregs.w.ax;
+}
+
+/* DOS sees a segmented address view, not necessarily actual physical
+ * memory under a virtual DOS machine. The scanner admits only legacy
+ * firmware windows and never follows the discovered table pointers. */
+static int acpi_read_byte(void *context, uint32_t address, uint8_t *value)
+{
+    const volatile uint8_t __far *p;
+    (void)context;
+    if (address >= 0x100000UL)
+        return -1;
+    p = (const volatile uint8_t __far *)MK_FP(
+        (unsigned int)(address >> 4), (unsigned int)(address & 15u));
+    *value = *p;
+    return 0;
+}
+
+static int report_acpi(void)
+{
+    const volatile unsigned short __far *bda;
+    struct whp_acpi_scan result;
+    bda = (const volatile unsigned short __far *)MK_FP(0x0040u, 0x000eu);
+    whp_acpi_scan_legacy(acpi_read_byte, 0, (unsigned int)*bda,
+                         bios_conventional_memory_kb(), &result);
+    puts("WHPPROBE: ACPI legacy firmware scan (DOS-visible memory)");
+    if (!result.ebda_scanned)
+        puts("    EBDA skipped: BDA/INT 12h bounds not credible.");
+    if (result.found) {
+        printf("    Valid RSDP checksum in %s at %05lXh; revision=%u length=%lu\n",
+               result.address >= 0xe0000UL ? "BIOS ROM window" : "EBDA",
+               (unsigned long)result.address, result.revision,
+               (unsigned long)result.length);
+        printf("    RSDT pointer=%08lXh (not dereferenced)\n",
+               (unsigned long)result.rsdt);
+        if (result.revision >= 2u)
+            printf("    XSDT pointer=%08lX%08lXh (not dereferenced)\n",
+                   (unsigned long)result.xsdt_high,
+                   (unsigned long)result.xsdt_low);
+        if (!result.rsdt && !result.xsdt_low && !result.xsdt_high)
+            puts("    WARNING: no root table address supplied.");
+    } else {
+        puts("    No checksum-valid RSDP found in scanned legacy windows.");
+    }
+    if (result.rejected)
+        printf("    Rejected %u malformed or out-of-window candidate(s).\n",
+               result.rejected);
+    if (result.unreadable)
+        puts("    Some firmware bytes unavailable; scan incomplete.");
+    puts("    UEFI-only tables, table contents and OS ACPI activation unverified.");
+    puts("    No ACPI registers, AML methods or power state changes attempted.");
+    return result.found ? 0 : 1;
 }
 
 static void print_memory_window(const char *kind, uint64_t base,
@@ -1033,7 +1085,7 @@ static int menu_main(void)
             printf(" %c %u. %s\n", i == selected ? '>' : ' ',
                    i, whp_probe_menu_label(i));
         puts("\n[Up/Down] Select [Enter/1-9] Open [Esc/0] Exit");
-        puts("Batch reports: WHPPROBE /R, /A or /M");
+        puts("Batch reports: WHPPROBE /R, /A, /M or /C");
         puts("Read-only inspection; no driver installation.");
         action = whp_probe_menu_key(&selected, menu_read_key());
         if (action == WHP_MENU_EXIT) {
@@ -1053,11 +1105,18 @@ static int menu_main(void)
             else
                 puts("Conventional memory boundary unavailable.");
             puts("Boundary does not measure free RAM.");
-            puts("\n[M] Memory/PCI resource survey   [Enter/Esc] Menu");
+            puts("\n[M] Memory/PCI survey  [C] ACPI scan  [Enter/Esc] Menu");
             for (;;) {
                 int key = menu_read_key();
                 if (key == 13 || key == 27)
                     break;
+                if (key == 'c' || key == 'C') {
+                    menu_clear();
+                    menu_header("ACPI firmware observations");
+                    report_acpi();
+                    menu_pause();
+                    break;
+                }
                 if (key == 'm' || key == 'M') {
                     menu_clear();
                     menu_header("Memory and PCI resource observations");
@@ -1092,6 +1151,9 @@ static int menu_main(void)
 int main(int argc, char **argv)
 {
     puts(whp_probe_scope_line(WHP_PROBE_SCOPE_DOS_BIOS_PCI));
+    if (argc == 2 && (strcmp(argv[1], "/C") == 0 ||
+                      strcmp(argv[1], "--acpi") == 0))
+        return report_acpi();
     if (argc == 2 && (strcmp(argv[1], "/M") == 0 ||
                       strcmp(argv[1], "--memory") == 0))
         return report_memory_resources(0);
@@ -1108,10 +1170,11 @@ int main(int argc, char **argv)
     }
     if (argc == 2 && (strcmp(argv[1], "/?") == 0 ||
                       strcmp(argv[1], "--help") == 0)) {
-        puts("WHPPROBE [/R|/A|/M|/S|/?]");
+        puts("WHPPROBE [/R|/A|/M|/S|/C|/?]");
         puts("No option: DOS menu when interactive; report if redirected.");
         puts("/R = standard report; /A = all PCI; /M = memory survey.");
         puts("/S = explicit COM1-4 BIOS status; may consume UART flags.");
+        puts("/C = read-only legacy ACPI firmware scan.");
         return 0;
     }
     if (argc != 1) {
