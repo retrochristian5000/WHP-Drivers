@@ -1,7 +1,8 @@
 /* Radeon HD 6410D (Sumo2, Evergreen family) 3D engine numbers.
  *
- * Only the values this skeleton uses, taken from the Linux 6.12 radeon driver:
- * evergreend.h, evergreen.c (Sumo2 limits) and radeon_ucode.h.
+ * Only the values the code names, taken from the Linux 6.12 radeon driver:
+ * evergreend.h, evergreen.c (Sumo2 limits), radeon_reg.h and radeon_ucode.h.
+ * Start-up values that need no name are in r3d_tables.h.
  *
  * Copyright 2010 Advanced Micro Devices, Inc.
  *
@@ -48,10 +49,30 @@
 #define R3D_GRBM_SOFT_RESET             0x8020u
 #define R3D_GRBM_STATUS                 0x8010u
 #define R3D_HDP_MEM_COHERENCY_FLUSH     0x5480u
+#define R3D_HDP_SURFACE_FIRST           0x2C14u /* 32 surfaces, 5 registers */
+#define R3D_HDP_SURFACE_STEP            0x18u   /* each */
 #define R3D_MC_VM_FB_LOCATION           0x2024u /* 16 MB units: top, base */
+#define R3D_MM_DATA                     0x0004u /* reaches any register, */
+#define R3D_MM_INDEX                    0x0000u /* once its offset is here */
+#define R3D_RLC_CLEAR_STATE_BASE        0x3F20u
+#define R3D_RLC_CNTL                    0x3F00u
+#define R3D_RLC_HB_CNTL                 0x3F0Cu
+#define R3D_RLC_HB_WPTR_LSB_ADDR        0x3F14u
+#define R3D_RLC_HB_WPTR_MSB_ADDR        0x3F18u
+#define R3D_RLC_MC_CNTL                 0x3F44u
+#define R3D_RLC_SAVE_RESTORE_BASE       0x3F10u
+#define R3D_RLC_UCODE_ADDR              0x3F2Cu
+#define R3D_RLC_UCODE_CNTL              0x3F48u
+#define R3D_RLC_UCODE_DATA              0x3F30u
 #define R3D_SCRATCH_ADDR                0x8544u
 #define R3D_SCRATCH_REG0                0x8500u
 #define R3D_SCRATCH_UMSK                0x8540u
+
+/* Shader constant buffer sizes, for the five shader kinds. */
+#define R3D_SQ_CONST_SIZES_A            0x28140u
+#define R3D_SQ_CONST_SIZES_A_END        0x28200u
+#define R3D_SQ_CONST_SIZES_B            0x28F80u
+#define R3D_SQ_CONST_SIZES_B_END        0x29000u
 
 /* Register values. */
 #define R3D_CP_DEBUG_START      ((1uL << 27) | (1uL << 28))
@@ -59,6 +80,8 @@
 #define R3D_CP_RUN              0xFFuL
 #define R3D_RB_NO_UPDATE        (1uL << 27)
 #define R3D_RB_RPTR_WR_ENA      (1uL << 31)
+#define R3D_RLC_RUN             ((1uL << 0) | (1uL << 7) | (1uL << 8))
+#define R3D_RLC_CLEAR_STATE_END 1uL
 #define R3D_SOFT_RESET_FOR_CP   ((1uL << 0) | (1uL << 5) | (1uL << 8) | \
                                  (1uL << 9) | (1uL << 10) | (1uL << 14))
 
@@ -76,5 +99,6 @@
 #define R3D_HW_CONTEXTS         4u
 #define R3D_ME_WORDS            1376u
 #define R3D_PFP_WORDS           1120u
+#define R3D_RLC_WORDS           768u
 
 #endif

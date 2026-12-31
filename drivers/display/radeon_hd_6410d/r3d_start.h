@@ -1,8 +1,9 @@
 /* Radeon HD 6410D 3D engine start-up SKELETON.
  *
  * STATUS: runs against a simulated engine only. No driver in this repo calls
- * it, and it has never touched a real Radeon. It gets as far as proving that
- * the engine reads commands. It draws nothing.
+ * it, and it has never touched a real Radeon. It sets up the chip, its power
+ * controller and its command engine, then proves that the engine reads
+ * commands. It draws nothing.
  *
  * All hardware access goes through struct r3d_io, so one copy serves a VxD,
  * a WDM driver and the tests. C89.
@@ -15,10 +16,19 @@
 #include "radeon_hd_6410d.h"
 
 #define R3D_RING_WORDS   16384u /* 64 KB */
-#define R3D_RESERVE      (R3D_RING_WORDS * 4u + 4096u) /* ring + reply page */
 
+/* What the reserved video memory holds, as byte offsets. */
+#define R3D_AT_REPLY     (R3D_RING_WORDS * 4u)
+#define R3D_AT_SAVED     (R3D_AT_REPLY + 4096u)
+#define R3D_AT_CLEAR     (R3D_AT_SAVED + 4096u)
+#define R3D_RESERVE      (R3D_AT_CLEAR + 8192u) /* 80 KB */
+
+/* "window" is the length of the card's register area (PCI BAR 2). Registers
+ * past its end are reached through an index and a data register, so nothing
+ * else may use that pair during a call: not the video BIOS either. */
 struct r3d_io {
     void *context;
+    uint32_t window;
     uint32_t (*read)(void *context, uint32_t reg);
     void (*write)(void *context, uint32_t reg, uint32_t value);
     void (*wait_us)(void *context, uint32_t microseconds);
@@ -27,7 +37,7 @@ struct r3d_io {
 /* Facts a person or another part must have established first. All are needed. */
 enum r3d_permit {
     R3D_PERMIT_HARDWARE_ID = 1,      /* PCI ID read on the real computer */
-    R3D_PERMIT_POWER_CONTROLLER = 2, /* RLC firmware is loaded and running */
+    R3D_PERMIT_REGISTERS_SEEN = 2,   /* its registers were read and reviewed */
     R3D_PERMIT_WAY_BACK = 4,         /* tested recovery to VGA.DRV */
     R3D_PERMIT_ALL = 7
 };
@@ -63,7 +73,7 @@ struct r3d_setup {
     volatile uint32_t *reserve;     /* CPU view of R3D_RESERVE bytes */
     uint32_t reserve_offset;        /* the same place, from the start of VRAM */
     uint32_t picture_bytes;         /* VRAM the desktop uses, from offset 0 */
-    struct r3d_file pfp, me;        /* SUMO2_pfp.bin and SUMO2_me.bin */
+    struct r3d_file pfp, me, rlc;   /* SUMO2_pfp, SUMO2_me, SUMO_rlc (.bin) */
 };
 
 struct r3d_device {
@@ -77,6 +87,18 @@ struct r3d_device {
  * register has been written. A later failure halts the engine again. */
 enum r3d_fault r3d_start(struct r3d_device *device, const struct r3d_io *io,
                          const struct r3d_setup *setup);
+
+/* For the parts of this skeleton only. */
+uint32_t r3d_read(struct r3d_device *device, uint32_t reg);
+void r3d_write(struct r3d_device *device, uint32_t reg, uint32_t value);
+void r3d_load(struct r3d_device *device, uint32_t reg, const struct r3d_file *file);
+
+/* r3d_chip.c: the registers around the command engine. "place" is the reserved
+ * memory's address in 256-byte units. */
+void r3d_chip_set_up(struct r3d_device *device);
+void r3d_power_set_up(struct r3d_device *device, volatile uint32_t *reserve,
+                      uint32_t place, const struct r3d_file *rlc);
+int r3d_queue_drawing_defaults(struct r3d_device *device);
 
 /* Hand queued commands to the engine. Returns 1 on success. */
 int r3d_submit(struct r3d_device *device);

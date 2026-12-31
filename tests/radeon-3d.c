@@ -14,12 +14,14 @@
 
 enum fault_kind { HEALTHY, DEAD, HUNG, BAD_SCRATCH, WRONG_SPOT };
 
-static uint32_t reg[0x4000];
+static uint32_t reg[0x10000];
+static uint32_t window, pair_index;
 static uint32_t vram[VRAM_BYTES / 4];
-static uint32_t loaded[2][2048], loaded_count[2], cursor[2], engine_read;
+static uint32_t loaded[3][2048], loaded_count[3], cursor[3], engine_read;
 static int in_reset, was_reset, initialized, writes, waits, bad_packets;
+static int past_window, power_ran_first, context_writes, defaults_done;
 static enum fault_kind kind;
-static uint8_t pfp[R3D_PFP_WORDS * 4], me[R3D_ME_WORDS * 4];
+static uint8_t pfp[R3D_PFP_WORDS * 4], me[R3D_ME_WORDS * 4], rlc[R3D_RLC_WORDS * 4];
 static int failures, checks;
 
 static void check(int ok, const char *what)
@@ -30,15 +32,39 @@ static void check(int ok, const char *what)
 
 static int firmware_right(void)
 {
+    static const uint32_t words[3] = {R3D_PFP_WORDS, R3D_ME_WORDS, R3D_RLC_WORDS};
+    const uint8_t *files[3];
     uint32_t i;
-    if (loaded_count[0] != R3D_PFP_WORDS || loaded_count[1] != R3D_ME_WORDS) return 0;
-    for (i = 0; i < R3D_PFP_WORDS; ++i)
-        if (loaded[0][i] != (((uint32_t)pfp[4 * i] << 24) | ((uint32_t)pfp[4 * i + 1] << 16) |
-                             ((uint32_t)pfp[4 * i + 2] << 8) | pfp[4 * i + 3])) return 0;
-    for (i = 0; i < R3D_ME_WORDS; ++i)
-        if (loaded[1][i] != (((uint32_t)me[4 * i] << 24) | ((uint32_t)me[4 * i + 1] << 16) |
-                             ((uint32_t)me[4 * i + 2] << 8) | me[4 * i + 3])) return 0;
+    int part;
+    files[0] = pfp;
+    files[1] = me;
+    files[2] = rlc;
+    for (part = 0; part < 3; ++part) {
+        const uint8_t *f = files[part];
+        if (loaded_count[part] != words[part]) return 0;
+        for (i = 0; i < words[part]; ++i, f += 4)
+            if (loaded[part][i] != (((uint32_t)f[0] << 24) | ((uint32_t)f[1] << 16) |
+                                    ((uint32_t)f[2] << 8) | f[3])) return 0;
+    }
     return 1;
+}
+
+/* Read the two tables the way the power controller would. */
+static int tables_right(void)
+{
+    const uint32_t *saved = vram + (reg[0x3F10 / 4] - (FB_BASE << 16)) * 64;
+    const uint32_t *clear = vram + (reg[0x3F20 / 4] - (FB_BASE << 16)) * 64;
+    uint32_t i, blocks = 0, values = 0;
+    for (i = 0; saved[i]; i += 3)
+        if (saved[i + 1] || saved[i + 2] || i > 300) return 0;
+    if (i != 41 * 3 || clear[0] != FB_BASE >> 8) return 0;
+    for (i = 1; clear[i] != 1; i += 3, ++blocks) {
+        uint32_t bytes = clear[i + 2] & 0xFFFFFF, at = clear[i] - (FB_BASE << 24);
+        if (blocks > 20 || clear[i + 2] >> 24 != 8 || clear[i + 1] < 0x28000 ||
+            at + bytes > RING_OFFSET + R3D_RESERVE) return 0;
+        values += bytes / 4;
+    }
+    return blocks == 9 && values == 1003;
 }
 
 static void run_engine(void)
@@ -53,12 +79,12 @@ static void run_engine(void)
         return;
     }
     while (engine_read != reg[R3D_CP_RB_WPTR / 4] && !bad_packets) {
-        uint32_t head = ring[engine_read], body, op, i, word[16];
+        uint32_t head = ring[engine_read], body, op, i, word[128];
         engine_read = (engine_read + 1) % size;
         if (head >> 30 == 2) continue;
         body = ((head >> 16) & 0x3FFF) + 1;
         op = (head >> 8) & 0xFF;
-        if (head >> 30 != 3 || body > 16) { ++bad_packets; return; }
+        if (head >> 30 != 3 || body > 128) { ++bad_packets; return; }
         for (i = 0; i < body; ++i) {
             word[i] = ring[engine_read];
             engine_read = (engine_read + 1) % size;
@@ -67,7 +93,13 @@ static void run_engine(void)
             initialized = 1;
         else if (op == 0x68 && body == 2 && initialized)
             reg[(0x8000 + word[0] * 4 + (kind == WRONG_SPOT ? 4 : 0)) / 4] = word[1];
-        else
+        else if (!initialized)
+            ++bad_packets;
+        else if (op == 0x69)
+            context_writes += (int)body - 1;
+        else if (op == 0x12 && body == 1)
+            defaults_done = 1;
+        else if (op != 0x4A && op != 0x6F)
             ++bad_packets;
     }
 }
@@ -76,6 +108,8 @@ static uint32_t sim_read(void *context, uint32_t at)
 {
     (void)context;
     if (kind == DEAD) return 0xFFFFFFFFu;
+    if (at >= window) { ++past_window; return 0; }
+    if (at == R3D_MM_DATA) at = pair_index;
     if (at == R3D_SCRATCH_REG0 && kind == BAD_SCRATCH) return 0;
     return reg[at / 4];
 }
@@ -85,6 +119,15 @@ static void sim_write(void *context, uint32_t at, uint32_t value)
     int part = at == R3D_CP_ME_RAM_DATA;
     (void)context;
     ++writes;
+    if (at >= window) { ++past_window; return; }
+    if (at == R3D_MM_INDEX) { pair_index = value; return; }
+    if (at == R3D_MM_DATA) at = pair_index;
+    if (at / 4 >= 0x10000) { ++bad_packets; return; }
+    if (at == R3D_RLC_UCODE_DATA) {
+        if (reg[R3D_RLC_CNTL / 4] || reg[R3D_RLC_UCODE_ADDR / 4] >= 2048) ++bad_packets;
+        else { loaded[2][reg[R3D_RLC_UCODE_ADDR / 4]] = value; ++loaded_count[2]; }
+        return;
+    }
     if (at == R3D_CP_PFP_UCODE_DATA || at == R3D_CP_ME_RAM_DATA) {
         /* Loading while the engine runs would corrupt it. */
         if (!(reg[R3D_CP_ME_CNTL / 4] & R3D_CP_HALT) || cursor[part] >= 2048) ++bad_packets;
@@ -92,6 +135,8 @@ static void sim_write(void *context, uint32_t at, uint32_t value)
         return;
     }
     reg[at / 4] = value;
+    if (at == R3D_RLC_CNTL && value == R3D_RLC_RUN)
+        power_ran_first = !loaded_count[0] && loaded_count[2] == R3D_RLC_WORDS && tables_right();
     if (at == R3D_CP_PFP_UCODE_ADDR) cursor[0] = value;
     if (at == R3D_CP_ME_RAM_WADDR) cursor[1] = value;
     if (at == R3D_GRBM_SOFT_RESET) {
@@ -136,6 +181,8 @@ static void make_file(uint8_t *data, uint32_t size, uint32_t wanted)
     for (n = 0; n < 4; ++n) data[size - 4 + (uint32_t)n] = (uint8_t)(back >> (8 * n));
 }
 
+static struct r3d_io io = {0, 0, sim_read, sim_write, sim_wait};
+
 static struct r3d_setup fresh(void)
 {
     struct r3d_setup s;
@@ -146,6 +193,12 @@ static struct r3d_setup fresh(void)
     memset(cursor, 0, sizeof(cursor));
     engine_read = 77;
     in_reset = was_reset = initialized = writes = waits = bad_packets = 0;
+    past_window = power_ran_first = context_writes = defaults_done = 0;
+    window = 0x20000;
+    /* As if something ran before us. */
+    reg[R3D_RLC_CNTL / 4] = R3D_RLC_RUN;
+    reg[0x3E18 / 4] = reg[0x6B40 / 4] = 1; /* interrupts on */
+    reg[0x9058 / 4] = 0x80000081u;         /* SX_DEBUG_1 */
     kind = HEALTHY;
     reg[R3D_MC_VM_FB_LOCATION / 4] = (FB_BASE << 16) | FB_BASE;
     reg[R3D_CONFIG_MEMSIZE / 4] = VRAM_BYTES;
@@ -160,10 +213,12 @@ static struct r3d_setup fresh(void)
     s.pfp.size = sizeof(pfp);
     s.me.data = me;
     s.me.size = sizeof(me);
+    s.rlc.data = rlc;
+    s.rlc.size = sizeof(rlc);
+    io.window = window;
     return s;
 }
 
-static const struct r3d_io io = {0, sim_read, sim_write, sim_wait};
 static struct r3d_device device;
 
 static void refused(struct r3d_setup *s, enum r3d_fault wanted, const char *what)
@@ -180,6 +235,12 @@ static void start_up(void)
     check(r3d_start(&device, &io, &s) == R3D_OK, "healthy start-up");
     check(device.stage == R3D_COMMANDS_RUN && !bad_packets, "commands run");
     check(!r3d_may_report_direct3d(&device), "3D reported before drawing works");
+    check(power_ran_first, "power controller runs first, with its tables ready");
+    check(defaults_done && context_writes == 165, "drawing defaults reach the engine");
+    check(!past_window, "register access past the window");
+    check(reg[0x28C5C / 4] == 16 && reg[0x98F8 / 4] == 0x02010002, "chip setup values");
+    check(reg[0x9058 / 4] == 0x80010081u, "bits that must stay were changed");
+    check((reg[0x3E18 / 4] & 1) == 0 && !reg[0x6B40 / 4], "interrupts stay off");
     for (i = 0; i < sizeof(vram) / 4; ++i)
         if ((i < RING_OFFSET / 4 || i >= (RING_OFFSET + R3D_RESERVE) / 4) &&
             vram[i] != 0xA5A5A5A5u) untouched = 0;
@@ -187,6 +248,26 @@ static void start_up(void)
     r3d_stop(&device);
     check((reg[R3D_CP_ME_CNTL / 4] & R3D_CP_HALT) == R3D_CP_HALT &&
           device.stage == R3D_OFF, "stop halts the engine");
+}
+
+/* The same start with every register inside the window, and with the least. */
+static void windows(void)
+{
+    static uint32_t first[0x10000];
+    static const uint32_t sizes[] = {0x40000, 0x20000, 0x10000};
+    unsigned i;
+    for (i = 0; i < 3; ++i) {
+        struct r3d_setup s = fresh();
+        window = io.window = sizes[i];
+        check(r3d_start(&device, &io, &s) == R3D_OK && !past_window, "register window size");
+        if (!i) memcpy(first, reg, sizeof(reg));
+        check(!memcmp(first, reg, sizeof(reg)), "registers differ by window size");
+    }
+    {
+        struct r3d_setup s = fresh();
+        window = io.window = 0x8000;
+        refused(&s, R3D_FAULT_BAD_CALL, "register window too small");
+    }
 }
 
 /* Queue enough commands to go around the ring more than twice. */
@@ -216,6 +297,7 @@ static void refusals(void)
     s = fresh(); s.id.device = 0x9640; refused(&s, R3D_FAULT_WRONG_CHIP, "other Sumo chip");
     s = fresh(); s.id.device = 0x1111; refused(&s, R3D_FAULT_WRONG_CHIP, "other card");
     s = fresh(); s.pfp.size -= 4; refused(&s, R3D_FAULT_FIRMWARE, "short firmware");
+    s = fresh(); s.rlc.size = 0; refused(&s, R3D_FAULT_FIRMWARE, "no power controller firmware");
     s = fresh(); s.me.data = 0; refused(&s, R3D_FAULT_FIRMWARE, "no firmware");
     s = fresh(); me[100] ^= 1; refused(&s, R3D_FAULT_FIRMWARE, "changed firmware"); me[100] ^= 1;
     s = fresh(); kind = DEAD; refused(&s, R3D_FAULT_NO_ANSWER, "chip does not answer");
@@ -233,6 +315,10 @@ static void refusals(void)
     refused(&s, R3D_FAULT_RING_PLACE, "ring past the end");
     s = fresh(); s.picture_bytes = RING_OFFSET + 1;
     refused(&s, R3D_FAULT_RING_PLACE, "ring on the picture");
+    s = fresh(); reg[R3D_MC_VM_FB_LOCATION / 4] = 0x010000FFu;
+    reg[R3D_CONFIG_MEMSIZE / 4] = 32u << 20;
+    s.reserve_offset = (16u << 20) - 4096;
+    refused(&s, R3D_FAULT_RING_PLACE, "reserve across a 4 GB line");
     s = fresh(); s.reserve = 0; refused(&s, R3D_FAULT_BAD_CALL, "no ring memory");
 }
 
@@ -273,7 +359,9 @@ int main(void)
 {
     make_file(pfp, sizeof(pfp), 0xC9A5B236u);
     make_file(me, sizeof(me), 0xF28315C3u);
+    make_file(rlc, sizeof(rlc), 0x2BC9BA35u);
     start_up();
+    windows();
     keep_running();
     refusals();
     late_failure(HUNG, R3D_FAULT_TIMEOUT, "engine hangs");
