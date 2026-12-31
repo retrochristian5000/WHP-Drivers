@@ -433,6 +433,35 @@ test_brother_mfc290c() {
         die "MFC-290C offline USB command analysis compilation failed"
     "$out_dir/brother-mfc290c-usb-commands-host-test" ||
         die "MFC-290C offline USB command regression failed"
+    cc -std=c11 -Wall -Wextra -Werror -Wpedantic \
+        -I"$root/drivers/usb/brother" \
+        "$root/drivers/usb/brother/mfc290c_model_match.c" \
+        "$root/drivers/usb/brother/mfc290c_fax_queue.c" \
+        "$root/tests/brother-mfc290c-fax-queue.c" \
+        -o "$out_dir/brother-mfc290c-fax-queue-host-test" ||
+        die "MFC-290C fax queue test compilation failed"
+    "$out_dir/brother-mfc290c-fax-queue-host-test" ||
+        die "MFC-290C fax queue metadata test failed"
+    cc -std=c11 -Wall -Wextra -Werror -Wpedantic \
+        -I"$root/drivers/usb/brother" \
+        "$root/drivers/usb/brother/mfc290c_fax_job.c" \
+        "$root/tests/brother-mfc290c-fax-job.c" \
+        -o "$out_dir/brother-mfc290c-fax-job-host-test" ||
+        die "MFC-290C fax job status test compilation failed"
+    "$out_dir/brother-mfc290c-fax-job-host-test" ||
+        die "MFC-290C fax job status test failed"
+    if [ "$(uname -s)" = Darwin ]; then
+        cc -std=c11 -Wall -Wextra -Werror -Wpedantic \
+            -I"$root/drivers/usb/brother" \
+            "$root/tools/macos/mfc290c_cups.c" \
+            "$root/drivers/usb/brother/mfc290c_fax_queue.c" \
+            "$root/drivers/usb/brother/mfc290c_model_match.c" \
+            "$root/tests/brother-mfc290c-fax-ipp.c" -lcups \
+            -o "$out_dir/brother-mfc290c-fax-ipp-host-test" ||
+            die "MFC-290C native IPP fixture compilation failed"
+        "$out_dir/brother-mfc290c-fax-ipp-host-test" ||
+            die "MFC-290C native IPP fixture failed"
+    fi
     test_probe_scope
 }
 
@@ -469,6 +498,7 @@ build_brother_mfc290c_macos() {
             "$root/tools/probe/probe_scope.c" \
             "$root/tools/macos/mfc290c_probe.c" \
             "$root/tools/macos/mfc290c_cups.c" \
+            "$root/drivers/usb/brother/mfc290c_fax_queue.c" \
             "$root/drivers/usb/brother/mfc290c_model_match.c" \
             "$root/drivers/usb/brother/mfc290c_location.c" \
             "$root/drivers/usb/brother/mfc290c_usb_commands.c" \

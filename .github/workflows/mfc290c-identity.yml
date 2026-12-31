@@ -11,6 +11,7 @@ on:
       - 'tests/brother-mfc290c*.c'
       - 'tests/build-menuconfig.sh'
       - 'documentation/brother-mfc290c.md'
+      - 'documentation/brother-mfc290c-macos-fax.md'
       - 'build'
       - 'build.sh'
       - '.github/workflows/mfc290c-identity.yml'
@@ -24,6 +25,7 @@ on:
       - 'tests/brother-mfc290c*.c'
       - 'tests/build-menuconfig.sh'
       - 'documentation/brother-mfc290c.md'
+      - 'documentation/brother-mfc290c-macos-fax.md'
       - 'build'
       - 'build.sh'
       - '.github/workflows/mfc290c-identity.yml'
@@ -84,3 +86,21 @@ jobs:
             printf '%s\n' 'Malformed location hint unexpectedly accepted' >&2
             exit 1
           fi
+      - name: Verify local-only macOS fax audit without sending a fax
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          probe=./.build/brother-mfc290c-macos/mfc290c-probe
+          status=0
+          result="$(CUPS_SERVER=remote.invalid "$probe" --fax-audit-only)" || status=$?
+          test "$status" -eq 1
+          printf '%s\n' "$result" | grep -q 'status=nonlocal-server-skipped'
+          status=0
+          result="$("$probe" --fax-audit-only)" || status=$?
+          if [ "$status" -eq 0 ]; then
+            printf '%s\n' "$result" | grep -q 'status=metadata-only'
+          else
+            test "$status" -eq 1
+            printf '%s\n' "$result" | grep -Eq 'status=(unavailable|nonlocal-server-skipped)'
+          fi
+          printf '%s\n' "$result"

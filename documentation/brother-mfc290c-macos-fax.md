@@ -1,6 +1,6 @@
 # Brother MFC-290C — macOS fax integration and driver boundaries
 
-**Research state (2026-11-23): design only.** This is a focused continuation of [MFC-290C hardware/protocol evidence](brother-mfc290c.md) and [PC-FAX / modem compatibility work](brother-mfc290c-fax-modem-compatibility.md). No actual Brother USB PC-FAX command, native fax submission, received-PC fax, SIP/VoIP transport, or host-side dialing is implemented. Do not install device drivers or create a live fax queue as an automatic test.
+**Research state (2026-12-31): local read-only queue audit and offline job-status guard; device transport unverified.** This is a focused continuation of [MFC-290C hardware/protocol evidence](brother-mfc290c.md) and [PC-FAX / modem compatibility work](brother-mfc290c-fax-modem-compatibility.md). No actual Brother USB PC-FAX command, native fax submission, received-PC fax, SIP/VoIP transport, or host-side dialing is implemented. Do not install device drivers or create a live fax queue as an automatic test.
 
 ## Supported facts and limits
 
@@ -143,6 +143,46 @@ pkgutil --pkgs | grep -i brother
 
 Interpret `lpstat` and `lpoptions` only as queue/driver evidence. A queue URI, a `fax` keyword or a generated PPD does not authenticate Brother fax commands. Before exploring hardware, reuse the repository's existing `./build.sh probe-brother-mfc290c-macos` read-only IOKit/CUPS observer and verify no other OS process owns the interface. Avoid `lp` to a real fax destination, `lpadmin`, `cupsctl`, driver install, service registration, device reset, and USB OUT payloads in the initial phase.
 
+## Local macOS fax queue audit (implemented)
+
+Build and run the native observer on the target Mac, without a document
+or recipient:
+
+```sh
+./build.sh probe-brother-mfc290c-macos --fax-audit-only
+```
+
+It makes a bounded read-only CUPS-Get-Printers request to the configured
+local scheduler, requesting only make/model, printer type, printer state
+and accepting-jobs. Unlike general destination discovery, this does not
+enumerate network printers through DNS-SD. An explicit remote scheduler
+is skipped rather than contacted. The report contains aggregate counts,
+not queue names, URIs, addresses, documents or telephone numbers.
+
+* `accepting-unverified`: exact MFC-290C model-label candidate, CUPS fax
+  type and idle/processing queue accepting jobs. This is **not** PC-FAX
+  capability, a USB binding or permission to submit a job.
+* `blocked`: stopped, rejecting, deleting or not accepting jobs.
+* `remote-or-class`: a fax-marked queue not established as a local
+  individual destination.
+* `not-fax` / `unknown`: classification absent or malformed; an ordinary
+  print queue must not be used to send a fax.
+
+The portable queue classifier and real libcups IPP fixture reject
+malformed/overflowing masks, contradictory duplicate attributes and
+incorrect grouping. Brother's unverified PPD PrinterCaps decimal 33292
+is deliberately not used as a CUPS fax bit.
+
+The host-neutral offline job-state guard in `mfc290c_fax_job.{h,c}`
+separates spooler completion from authenticated device delivery. Mark
+backend submission started **before** a transport operation with
+possible device side effects. Cancellation before submission is
+definitive; afterward it remains pending until verified device
+cancellation or delivery, and transport loss yields unknown rather
+than an automatic retransmission. Device events are reserved for a
+future authenticated Brother transport implementation. No real fax
+submission API is exposed.
+
 ## Validated offline acceptance gates
 
 | Gate | Evidence needed | State as of 2026-11-23 |
@@ -150,7 +190,7 @@ Interpret `lpstat` and `lpoptions` only as queue/driver evidence. A queue URI, a
 | Mac fax support research | Apple current help, CUPS `CUPS_PRINTER_FAX`, Brother MFC-290C original CUPS fax workflow and OS list | **Documented** |
 | Authentic legacy file and filter | Actual Mac Brother PDD/PPD, filter/back-end identities, supported architecture, version, conversion rules | **Not inspected** |
 | Native USB fax transport | Sanitized model-specific USB descriptors and verified Brother PC-FAX job stream, status readback | **Unknown** |
-| CUPS offline rendering | Mock job with monochrome pages, exactly validated recipient metadata handling, no real dialing, robust cancellation | **Not implemented** |
+| CUPS queue and job-state guards | Typed local queue inventory; offline verified delivery/cancel/unknown transitions. Rendering and recipient metadata conversion still missing | **Implemented guards only** |
 | Local IPP FaxOut service | Isolated mock `ipp/faxout` service, capability discovery by target macOS, authenticated recipient/queue, error and cancellation tests | **Not implemented** |
 | Connected fax result | Authorized real hardware/LINE controlled fax send and remote acknowledgement | **Not attempted** |
 

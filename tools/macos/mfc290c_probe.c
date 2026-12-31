@@ -367,6 +367,11 @@ int main(int argc, char **argv)
     uint32_t location_hint = 0u;
     int have_location_hint = 0;
 
+    if (argc == 2 && strcmp(argv[1], "--fax-audit-only") == 0) {
+        puts("Brother MFC-290C macOS local PC-FAX queue audit (read-only)");
+        puts("No USB registry or device interface is accessed.");
+        return whp_mfc290c_report_cups();
+    }
     if (argc == 2 && strcmp(argv[1], "--architecture-only") == 0) {
         puts("Brother MFC-290C macOS architecture audit (read-only)");
         puts(whp_probe_scope_line(WHP_PROBE_SCOPE_MACOS_ARCHITECTURE));
@@ -378,7 +383,7 @@ int main(int argc, char **argv)
         whp_mfc290c_parse_location_hint(argv[2], &location_hint)) {
         have_location_hint = 1;
     } else if (argc != 1) {
-        fprintf(stderr, "usage: %s [--location-hint 0xNNNNNNNN | --architecture-only]\n", argv[0]);
+        fprintf(stderr, "usage: %s [--location-hint 0xNNNNNNNN | --architecture-only | --fax-audit-only]\n", argv[0]);
         return 2;
     }
 
@@ -407,6 +412,6 @@ int main(int argc, char **argv)
     puts("Location IDs describe USB topology, not an immutable device identity.");
     puts("USB bcdDevice is a device revision, not the installed Brother firmware letter.");
     puts("No USB transfer performed; registry values are not raw descriptors.");
-    whp_mfc290c_report_cups();
+    (void)whp_mfc290c_report_cups();
     return 0;
 }
