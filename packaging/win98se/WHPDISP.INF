@@ -1,0 +1,80 @@
+; WHP Windows 98 SE display driver - TEST ONLY, for a QEMU virtual machine.
+; STATUS: builds and passes file checks; never yet loaded by Windows 98 SE.
+; Drawing is done by Windows (GDI and the DIB Engine) through vesamini.drv;
+; modes are set through the card's own VESA BIOS by vesamini.vxd.
+; Both files are built from VMDisp9x (MIT License, see VMDISP9X.TXT).
+;
+; The only active match is QEMU's standard VGA, PCI 1234:1111.
+; The AMD Radeon HD 6410D stays inactive until its ID and VESA 2.0 BIOS are
+; confirmed on the real computer. Candidates, NOT enabled matches:
+;   Desktop Sumo2:  PCI\VEN_1002&DEV_9644
+;   Mobility Sumo2: PCI\VEN_1002&DEV_9645
+; To go back, choose Standard Display Adapter (VGA) in Safe Mode.
+
+[Version]
+Signature="$CHICAGO$"
+Class=DISPLAY
+ClassGuid={4d36e968-e325-11ce-bfc1-08002be10318}
+Provider=%WHP%
+DriverVer=12/31/2026,0.1.0.0
+
+[DestinationDirs]
+DefaultDestDir=11
+
+[SourceDisksNames]
+1=%Disk%,,0
+
+[SourceDisksFiles]
+vesamini.drv=1
+vesamini.vxd=1
+
+[Manufacturer]
+%WHP%=WHP.Display
+
+[WHP.Display]
+%QemuVga%=WHPDISP,PCI\VEN_1234&DEV_1111
+
+[WHPDISP]
+CopyFiles=WHPDISP.Files
+DelReg=WHPDISP.OldReg
+AddReg=WHPDISP.Reg,WHPDISP.Modes
+
+[WHPDISP.Files]
+vesamini.drv
+vesamini.vxd
+
+[WHPDISP.OldReg]
+HKR,,Ver
+HKR,,DevLoader
+HKR,DEFAULT
+HKR,MODES
+HKR,CURRENT
+
+[WHPDISP.Reg]
+HKR,,Ver,,4.0
+HKR,,DevLoader,,*vdd
+HKR,DEFAULT,drv,,vesamini.drv
+HKR,DEFAULT,minivdd,,vesamini.vxd
+HKR,DEFAULT,Mode,,"16,640,480"
+HKR,DEFAULT,RefreshRate,,-1
+HKR,DEFAULT,vdd,,"*vdd"
+
+[WHPDISP.Modes]
+HKR,"MODES\4\640,480",drv,,vga.drv
+HKR,"MODES\4\640,480",vdd,,*vdd
+HKR,"MODES\8\640,480"
+HKR,"MODES\8\800,600"
+HKR,"MODES\8\1024,768"
+HKR,"MODES\16\640,480"
+HKR,"MODES\16\800,600"
+HKR,"MODES\16\1024,768"
+HKR,"MODES\16\1280,1024"
+HKR,"MODES\32\640,480"
+HKR,"MODES\32\800,600"
+HKR,"MODES\32\1024,768"
+HKR,"MODES\32\1280,1024"
+
+[Strings]
+WHP="WHP-Drivers (test only)"
+Disk="WHP Windows 98 SE display test disk"
+QemuVga="WHP VESA display (QEMU test card)"

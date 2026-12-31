@@ -47,8 +47,9 @@ in the linked technical documentation rather than expanding this overview.
 | Build system, Water, OpenWatcom, LLVM, LE/VxD | Pinned toolchains; Windows 95 loadable VxD linking is not yet established | [Build and toolchains](documentation/readme-build-toolchains.md) |
 | Windows 95 ABI, hotfixes, installation, NDIS 3.1 | Header/ABI/INF research with provenance gates | [Windows 95 platform](documentation/readme-win95-platform.md) |
 | AMD HDA, Win95 audio, graphics, Radeon HD 6410D | Read-only observations, test scaffolds; no sound/display driver | [Audio and display](documentation/readme-audio-display.md) |
-| Common section and Windows 98 SE display plan | Shared byte readers, EDID decoder and INF parser; display driver not started | [Design](documentation/design-common-and-win98se-display.md) |
+| Common section and driver layers | Shared byte readers, EDID decoder and INF parser | [Design](documentation/design-common-and-win98se-display.md) |
 | Realtek RTL8111E | PCI identification and NDIS miniport scaffolds; no live DMA/network path | [RTL8111E research](documentation/readme-rtl8111e.md) |
+| Windows 98 SE display driver (GDI) | Builds a `.DRV`/`.VXD` pair for QEMU's test card; not yet loaded by Windows; Radeon ID still disabled | [Display driver](documentation/win98se-display.md) |
 | WDM skeleton (Windows 98 SE, Me, 2000, XP) | Builds a test `.SYS`; simulated tests only, not yet loaded by Windows | [WDM skeleton](documentation/wdm-skeleton.md) |
 | Pavilion p6-2310 USB controllers, SATA, AMD PCIe | Hardware-class inventory, not proof of an attached USB device or active RAID | [Pavilion hardware](documentation/readme-pavilion-hardware.md) |
 | DOS `WHPPROBE.EXE` | Opt-in OpenWatcom MZ build and firmware/PCI diagnostics; not a USB device driver | [DOS probe and packaging](documentation/readme-dos-probe.md) |
@@ -60,6 +61,7 @@ in the linked technical documentation rather than expanding this overview.
 ```sh
 ./build test-common
 ./build test-wdm
+./build test-win98se-display
 ./build test-usb-pci-hci
 ./build test-hda-probe
 ./build test-brother-mfc290c

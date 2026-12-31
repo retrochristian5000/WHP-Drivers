@@ -9,3 +9,6 @@
 [submodule "toolchains/openwatcom"]
 	path = toolchains/openwatcom
 	url = https://github.com/retrochristian5000/openwatcomfork.git
+[submodule "third_party/vmdisp9x"]
+	path = third_party/vmdisp9x
+	url = https://github.com/JHRobotics/vmdisp9x.git

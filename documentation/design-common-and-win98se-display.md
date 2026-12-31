@@ -1,7 +1,7 @@
 # Design: common section and Windows 98 SE display driver
 
-**Status:** approved 2026-12-31. Step 1 is done; the display driver is not
-started. Paths are relative to the repository root.
+**Status:** approved 2026-12-31. Steps 1 and 2 are done; step 3 needs a
+Windows 98 SE virtual machine. Paths are relative to the repository root.
 
 ## Goal
 
@@ -36,7 +36,7 @@ USB class codes and PCI class codes; DOS memory and macOS memory reports.
 | Layer | Location | Shared by |
 | --- | --- | --- |
 | 1. Common | `common/` | Every OS and tool: DOS, macOS, Windows 95, Windows 98 SE |
-| 2. OS family, display | `drivers/display/win9x/` | Windows 95 and Windows 98 SE |
+| 2. OS family, display | `third_party/vmdisp9x/` | Windows 95 and Windows 98 SE |
 | 2. OS family, WDM | `drivers/wdm/` | Windows 98 SE, Me, 2000 and XP |
 | 3. Per OS | `packaging/wdm/`, `packaging/win95rtm/`, `packaging/win98se/` | Nothing; only what truly differs |
 
@@ -96,8 +96,9 @@ Velocity9x is GPLv3, so it is a reference only. No code is copied from it.
 
 1. **Common section and WDM skeleton. Done 2026-12-31.** The byte readers, EDID
    decoder and INF parser are shared, and the existing tests still pass.
-2. **Driver build.** Add an opt-in build target using the pinned OpenWatcom
-   fork, with NE and LE format checks on the output.
+2. **Driver build. Done 2026-12-31.** `./build win98se-display-build` makes the
+   pair with the pinned OpenWatcom fork and checks both files. See
+   [the display driver notes](win98se-display.md).
 3. **Windows 98 SE in QEMU.** The INF binds only to QEMU's standard VGA
    (`1234:1111`). Needs the owner's Windows 98 SE copy.
 4. **HP Pavilion.** Only after the gate below.

@@ -18,6 +18,9 @@ on:
       - drivers/audio/hda/**
       - drivers/wdm/**
       - packaging/wdm/**
+      - packaging/win98se/**
+      - tests/test_win98se_display.py
+      - tools/verify_win9x_drv.py
       - tests/common-*.c
       - tests/test_wdm_*.py
       - tests/wdm-*.c
@@ -63,6 +66,9 @@ on:
       - drivers/audio/hda/**
       - drivers/wdm/**
       - packaging/wdm/**
+      - packaging/win98se/**
+      - tests/test_win98se_display.py
+      - tools/verify_win9x_drv.py
       - tests/common-*.c
       - tests/test_wdm_*.py
       - tests/wdm-*.c

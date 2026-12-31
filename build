@@ -355,6 +355,68 @@ smoke_wdm() {
     printf '%s\n' "WHP-Drivers: WDM skeleton built (test only; NOT loaded by Windows)"
 }
 
+# Windows 98 SE display checks that need no Windows or compiler.
+test_win98se_display() {
+    need python3
+    python3 "$root/tools/verify_win98se_inf.py" ||
+        die "Win98 SE display INF safety verification failed"
+    python3 -m unittest discover -s "$root/tests" -p 'test_win98se_display.py' ||
+        die "Win98 SE display regressions failed"
+}
+
+# Build the GDI display driver pair from pinned VMDisp9x with OpenWatcom.
+# Its makefile writes beside its sources, so work on a copy.
+build_win98se_display() {
+    watcom_check
+    test_win98se_display
+    need cc
+    source_dir="$root/third_party/vmdisp9x"
+    if [ ! -f "$source_dir/makefile" ] || [ ! -f "$source_dir/fixlink/fixlink.c" ]; then
+        die "missing VMDisp9x: git submodule update --init --recursive third_party/vmdisp9x"
+    fi
+    pinned=$(git -C "$root" rev-parse HEAD:third_party/vmdisp9x 2>/dev/null) ||
+        die "cannot read pinned VMDisp9x revision"
+    actual=$(git -C "$source_dir" rev-parse HEAD 2>/dev/null) ||
+        die "cannot read VMDisp9x checkout revision"
+    [ "$pinned" = "$actual" ] ||
+        die "VMDisp9x checkout differs from pinned revision ($actual != $pinned)"
+    [ -z "$(git -C "$source_dir" status --porcelain)" ] ||
+        die "VMDisp9x checkout has local changes"
+    [ -x "$watcom_bin_dir/wmake" ] || die "OpenWatcom wmake missing"
+    [ -f "$watcom_root/lib286/win/clibs.lib" ] ||
+        die "OpenWatcom Win16 library missing: lib286/win/clibs.lib"
+    out_dir="$root/.build/win98se-display"
+    [ ! -L "$root/.build" ] && [ ! -L "$out_dir" ] ||
+        die "display output path must not be a symlink"
+    rm -rf "$out_dir"
+    mkdir -p "$out_dir/work"
+    cp -R "$source_dir/." "$out_dir/work/"
+    rm -rf "$out_dir/work/.git" "$out_dir/work/fixlink/.git"
+    (
+        cd "$out_dir/work"
+        export WATCOM="$watcom_root"
+        export INCLUDE="$watcom_root/h:$watcom_root/h/win"
+        PATH="$watcom_bin_dir:$PATH"
+        export PATH
+        cc fixlink/fixlink.c -o fixlink.bin &&
+            wmake -h vesamini.drv vesamini.vxd
+    ) > "$out_dir/build.log" 2>&1 || {
+        tail -n 20 "$out_dir/build.log" >&2
+        die "Win98 SE display driver build failed"
+    }
+    python3 "$root/tools/verify_win9x_drv.py" "$out_dir/work/vesamini.drv" ||
+        die "display driver rejected"
+    python3 "$root/tools/verify_vxd.py" --dynamic "$out_dir/work/vesamini.vxd" ||
+        die "display VxD rejected"
+    cp "$out_dir/work/vesamini.drv" "$out_dir/work/vesamini.vxd" "$out_dir/"
+    # Windows text files use CR/LF line endings.
+    awk '{ printf "%s\r\n", $0 }' "$root/packaging/win98se/WHPDISP.INF" \
+        > "$out_dir/WHPDISP.INF" || die "display INF copy failed"
+    awk '{ printf "%s\r\n", $0 }' "$source_dir/LICENSE" \
+        > "$out_dir/VMDISP9X.TXT" || die "VMDisp9x license copy failed"
+    printf '%s\n' "WHP-Drivers: Win98 SE display driver built in $out_dir (test only; NOT loaded by Windows)"
+}
+
 # Opt-in: run the built .SYS on an emulated CPU with a simulated kernel.
 test_wdm_emulated() {
     need python3
@@ -1426,6 +1488,8 @@ case "${1:-}" in
     test-common) test_common ;;
     test-wdm) test_wdm ;;
     test-wdm-emulated) test_wdm_emulated ;;
+    test-win98se-display) test_win98se_display ;;
+    win98se-display-build) build_win98se_display ;;
     smoke-hda) smoke_hda ;;
     test-hda-probe) test_hda_probe ;;
     test-hda-water) test_hda_water_header ;;
@@ -1467,5 +1531,5 @@ case "${1:-}" in
         cd "$root"
         exec python3 -m unittest discover -s tests -p 'test_vxd_format.py'
         ;;
-    *) printf 'Usage: %s {bootstrap|bootstrap-watcom|display-win16-check|display-ddk-check|audio-win16-check|audio-ddk-check|llvm-ndis31-abi-check|llvm-ndis31-core-audit|test-ndis31-llvm|ndis31-ddk-check|ndis31-adapter-check|test-ndis31-adapter|ndis31-ddk-inventory|ndis31-link-inventory|ndis31-link-audit|test-ndis31-libs|test-ndis31-audit|minivdd-check|check|smoke|smoke-vxd|smoke-radeon6410d|smoke-wdm|test-common|test-wdm|test-wdm-emulated|smoke-hda|test-hda-probe|test-hda-water|smoke-rtl8111e|test-rtl8111e-pci-snapshot|test-rtl8111e-win98se-pnp|test-rtl8111e-ndis50-ethernet|test-pci95-bridge|test-amd12-pcie-topology|test-pci-dos-memory|test-pci95-bios-read|test-pci-config-registers|test-dos-acpi-scan|test-probe-menu|test-probe-scope|test-dos-memory-survey|test-dos-version|test-dos-legacy-bios|test-fch-sata-identity|test-pci-piix3-ide|test-usb-pci-hci|test-brother-mfc290c|build-brother-mfc290c-macos|probe-brother-mfc290c-macos|probe-system-macos|test-dos-mz|dos-probe-build|dos-pci-build|inf-check|rtl8111e-inf-check|watcom-check|watcom-smoke-vxd|test-le|verify-vxd <file>|test-format}\n' "$0" >&2; exit 2 ;;
+    *) printf 'Usage: %s {bootstrap|bootstrap-watcom|display-win16-check|display-ddk-check|audio-win16-check|audio-ddk-check|llvm-ndis31-abi-check|llvm-ndis31-core-audit|test-ndis31-llvm|ndis31-ddk-check|ndis31-adapter-check|test-ndis31-adapter|ndis31-ddk-inventory|ndis31-link-inventory|ndis31-link-audit|test-ndis31-libs|test-ndis31-audit|minivdd-check|check|smoke|smoke-vxd|smoke-radeon6410d|smoke-wdm|test-common|test-wdm|test-wdm-emulated|test-win98se-display|win98se-display-build|smoke-hda|test-hda-probe|test-hda-water|smoke-rtl8111e|test-rtl8111e-pci-snapshot|test-rtl8111e-win98se-pnp|test-rtl8111e-ndis50-ethernet|test-pci95-bridge|test-amd12-pcie-topology|test-pci-dos-memory|test-pci95-bios-read|test-pci-config-registers|test-dos-acpi-scan|test-probe-menu|test-probe-scope|test-dos-memory-survey|test-dos-version|test-dos-legacy-bios|test-fch-sata-identity|test-pci-piix3-ide|test-usb-pci-hci|test-brother-mfc290c|build-brother-mfc290c-macos|probe-brother-mfc290c-macos|probe-system-macos|test-dos-mz|dos-probe-build|dos-pci-build|inf-check|rtl8111e-inf-check|watcom-check|watcom-smoke-vxd|test-le|verify-vxd <file>|test-format}\n' "$0" >&2; exit 2 ;;
 esac
