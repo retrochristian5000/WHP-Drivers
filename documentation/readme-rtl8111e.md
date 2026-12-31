@@ -240,3 +240,70 @@ Evidence:
   https://techshelps.github.io/MSDN/WIN95DDK/HTML/S2D14.HTM
 - Linux `r8169_main.c` RTL8168E/8111E revision mask and TxConfig:
   https://linux.googlesource.com/linux/kernel/git/torvalds/linux/+/6c790212c588fddeb0d852f2790840753bb604b1/drivers/net/ethernet/realtek/r8169_main.c
+
+
+### Windows 98 Second Edition NDIS 5.0 / WDM 1.00 platform gate
+
+Windows 98 SE is a separate target from Windows 95 RTM (NDIS 3.1),
+Windows 98 first edition (NDIS 4.1), Windows Me (WDM 1.05), and
+Windows 2000 (WDM 1.10). For 98 SE Microsoft's version tables specify
+NDIS 5.0 and WDM 1.00. In particular, WDM version cannot distinguish
+Windows 98 from its Second Edition; product identity and NDIS version
+must also be checked. A PCI Ethernet adapter uses the NDIS miniport
+boundary; it must not be rewritten as a generic WDM IRP dispatcher or
+assume Windows XP's NDIS 5.1 callbacks.
+
+The new `drivers/network/rtl8111e/win98se_pnp.{h,c}` policy wraps the
+existing shared miniport core without duplicating chip identification,
+MAC validation or packet ticket accounting.
+
+- Requires the actual target profile, NDIS and WDM versions, plus a
+  normalized OS-assigned memory resource and level-sensitive IRQ. It
+  rejects a missing/overflowing 32-bit memory aperture and missing or
+  incompatible interrupt assignment. These constraints are conservative
+  project limits, not proof of actual BAR size or maximum NIC addressability.
+  A raw PCI BAR register or IRQ line is not an OS-assigned resource.
+- Uses a halt/reinitialize suspend path, not an unverified claim of
+  wake-on-LAN or NO_HALT_ON_SUSPEND. New traffic stops before draining;
+  completion requires the adapter to establish IRQ synchronization,
+  DMA quiescence, unbound rings, released resources and zero outstanding
+  upper-layer tickets. Power completion must be at PASSIVE_LEVEL on
+  Windows 98/Me, unlike the later NT behavior.
+- Resume revalidates possibly relocated resources and preserves ticket
+  serials; stale requests cannot retire new packets. Removal supersedes
+  suspend permanently and suppresses device access, including teardown
+  register reads after absence. The Windows 98/Me PnP manager does not
+  send IRP_MN_SURPRISE_REMOVAL; the portable removal event must be wired
+  to a verified historical NDIS/OS notification or absence detection,
+  not an assumed NT-only IRP.
+
+The supplied booleans represent evidence from a future serialized
+platform implementation, not operations performed by this code. In
+particular, it must confirm DMA is stopped independently even after
+physical removal, retire NDIS ownership before releasing memory, and
+clean up failed partial initialization before reporting failure to the
+shared core. The policy is not a loadable miniport, does not export
+kernel ABI structures or call WDM/NDIS, and does not claim that the
+RTL8111E can actually enumerate behind Win98 SE's PCIe bridges.
+
+```sh
+./build test-rtl8111e-win98se-pnp
+WHP_DRIVER_PROFILE=rtl8111e ./build.sh test-fast
+```
+
+The next gate is authentic Win98 SE DDK NDIS 5.0 headers, import
+libraries and target runtime verification, particularly assigned
+resource acquisition, MMIO mapping, legacy IRQ registration, DMA
+allocation/cache handling, and serialized callbacks. The Win95 INF
+remains non-installable; no Win98 SE binding or .SYS is published.
+The pinned LLVM smoke build verifies the new policy object as i386 COFF,
+not as a valid Windows driver executable.
+
+Primary references (version-specific restrictions, not a substitute
+for the historical DDK):
+
+- [Microsoft: NDIS versions](https://learn.microsoft.com/en-us/windows-hardware/drivers/network/overview-of-ndis-versions)
+- [Microsoft: IoIsWdmVersionAvailable version table](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-ioiswdmversionavailable)
+- [Microsoft: WDM version differences](https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/differences-in-wdm-versions)
+- [Microsoft: archived NdisMQueryAdapterResources](https://learn.microsoft.com/en-us/previous-versions/windows/hardware/network/ff553571(v=vs.85))
+- [Microsoft: IRP_MN_SURPRISE_REMOVAL](https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/irp-mn-surprise-removal)
