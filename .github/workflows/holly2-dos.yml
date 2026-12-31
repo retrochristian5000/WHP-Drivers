@@ -1,0 +1,46 @@
+name: Holly2 MS-DOS platform driver
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/holly2-dos.yml
+      - drivers/bus/holly2-dos/**
+      - tools/dos/build_holly2.sh
+      - tests/test_dos_holly2.py
+      - documentation/holly2-dos.md
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: whp-holly2-dos-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+jobs:
+  driver:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Assemble and link DOS device and client
+        run: |
+          set -eu
+          sh ./tools/dos/build_holly2.sh
+      - name: Exercise actual 16-bit code with simulated DOS and PCI BIOS
+        run: |
+          set -eu
+          python3 -m venv .build/holly2-test-env
+          .build/holly2-test-env/bin/python -m pip install --no-deps unicorn==2.1.4
+          WHP_HOLLY2_SYS=.build/holly2-dos/HOLLY2.SYS \
+          WHP_HOLLYQ_COM=.build/holly2-dos/HOLLYQ.COM \
+          .build/holly2-test-env/bin/python tests/test_dos_holly2.py
+      - name: Upload tested flat DOS images
+        uses: actions/upload-artifact@v6
+        with:
+          name: holly2-dos-${{ github.sha }}
+          path: |
+            .build/holly2-dos/HOLLY2.SYS
+            .build/holly2-dos/HOLLYQ.COM
+            documentation/holly2-dos.md
+          if-no-files-found: error
+          retention-days: 7
