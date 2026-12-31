@@ -187,9 +187,10 @@ watcom_smoke_vxd() {
     rm -f "$vxd"
     (
         export WATCOM="$watcom_root"
-        "$watcom_bin_dir/wlink" "format windows vxd dynamic" \
-            "option nodefaultlibs" "file $obj" "name $vxd" \
-            "export WHPWAT_DDB.1"
+        # One word per argument; see the DOS probe link for the reason.
+        "$watcom_bin_dir/wlink" format windows vxd dynamic \
+            option nodefaultlibs file "$obj" name "$vxd" \
+            export WHPWAT_DDB.1=_WHPWAT_DDB
     ) || die "OpenWatcom Windows VxD linking failed (no fallback activated)"
     [ -f "$vxd" ] ||
         die "OpenWatcom reported success but produced no VxD"
@@ -788,25 +789,30 @@ dos_probe_build() {
             "-fo=$out_dir/whpprobe.obj" \
             "$root/tools/dos/whpprobe.c" ||
             die "DOS hardware probe compilation failed"
-        "$watcom_bin_dir/wlink" "system dos" "option quiet" "option stack=8192" \
-            "libpath $watcom_root/lib286/dos" \
-            "file $out_dir/pci_bios_read.obj" \
-            "file $out_dir/pci_bridge.obj" \
-            "file $out_dir/pci_config_report.obj" \
-            "file $out_dir/pci_dos_memory.obj" \
-            "file $out_dir/amd12_topology.obj" \
-            "file $out_dir/identity.obj" \
-            "file $out_dir/sata_identity.obj" \
-            "file $out_dir/piix3_ide_snapshot.obj" \
-            "file $out_dir/usb_pci_hci.obj" \
-            "file $out_dir/dos_version.obj" \
-            "file $out_dir/legacy_bios.obj" \
-            "file $out_dir/whpprobe.obj" \
-            "file $out_dir/acpi_scan.obj" \
-            "file $out_dir/probe_menu.obj" \
-            "file $out_dir/probe_scope.obj" \
-            "file $out_dir/memory_survey.obj" \
-            "name $out_dir/WHPPROBE.EXE" ||
+        # One word per argument: on Unix, wlink re-quotes any argument that
+        # contains a space, and then rejects the directive (E3033).
+        # It finds wlink.lnk, which defines "system dos", through PATH.
+        PATH="$watcom_bin_dir:$PATH"
+        export PATH
+        "$watcom_bin_dir/wlink" system dos option quiet option stack=8192 \
+            libpath "$watcom_root/lib286/dos" \
+            file "$out_dir/pci_bios_read.obj" \
+            file "$out_dir/pci_bridge.obj" \
+            file "$out_dir/pci_config_report.obj" \
+            file "$out_dir/pci_dos_memory.obj" \
+            file "$out_dir/amd12_topology.obj" \
+            file "$out_dir/identity.obj" \
+            file "$out_dir/sata_identity.obj" \
+            file "$out_dir/piix3_ide_snapshot.obj" \
+            file "$out_dir/usb_pci_hci.obj" \
+            file "$out_dir/dos_version.obj" \
+            file "$out_dir/legacy_bios.obj" \
+            file "$out_dir/whpprobe.obj" \
+            file "$out_dir/acpi_scan.obj" \
+            file "$out_dir/probe_menu.obj" \
+            file "$out_dir/probe_scope.obj" \
+            file "$out_dir/memory_survey.obj" \
+            name "$out_dir/WHPPROBE.EXE" ||
             die "DOS hardware probe MZ EXE linking failed"
     )
     [ -s "$out_dir/WHPPROBE.EXE" ] ||
@@ -1131,7 +1137,7 @@ win16_display_check() {
     (
         export WATCOM="$watcom_root"
         export INCLUDE="$watcom_root/h:$watcom_root/h/win:$root/include:$water_inc"
-        "$watcom_bin_dir/wcc" -zq -bt=windows -mc -bd -zu -c \
+        "$watcom_bin_dir/wcc" -zq -bt=windows -mc -bd -zu \
             "-fo=$out_dir/win95-display-win16-abi.obj" \
             "$root/tests/win95-display-win16-abi.c"
     ) || die "Windows 95 Win16 display ABI probe compilation failed"
@@ -1158,7 +1164,7 @@ win16_display_ddk_check() {
     (
         export WATCOM="$watcom_root"
         export INCLUDE="$ddk_dir:$watcom_root/h:$watcom_root/h/win:$root/include:$water_inc"
-        "$watcom_bin_dir/wcc" -zq -bt=windows -mc -bd -zu -c \
+        "$watcom_bin_dir/wcc" -zq -bt=windows -mc -bd -zu \
             -dWHP_WIN95_DISPLAY_USE_HISTORICAL_DDK \
             "-fo=$out_dir/win95-display-ddk-abi.obj" \
             "$root/tests/win95-display-win16-abi.c"
@@ -1180,7 +1186,7 @@ win16_audio_check() {
     (
         export WATCOM="$watcom_root"
         export INCLUDE="$watcom_root/h:$watcom_root/h/win:$root/include:$water_inc"
-        "$watcom_bin_dir/wcc" -zq -bt=windows -mc -bd -zu -c \
+        "$watcom_bin_dir/wcc" -zq -bt=windows -mc -bd -zu \
             "-fo=$out_dir/win95-audio-win16-abi.obj" \
             "$root/tests/win95-audio-win16-abi.c"
     ) || die "Win95 Win16 audio ABI probe compilation failed"
@@ -1207,7 +1213,7 @@ win16_audio_ddk_check() {
     (
         export WATCOM="$watcom_root"
         export INCLUDE="$ddk_dir:$watcom_root/h:$watcom_root/h/win:$root/include:$water_inc"
-        "$watcom_bin_dir/wcc" -zq -bt=windows -mc -bd -zu -c \
+        "$watcom_bin_dir/wcc" -zq -bt=windows -mc -bd -zu \
             -dWHP_WIN95_AUDIO_USE_HISTORICAL_DDK \
             "-fo=$out_dir/win95-audio-ddk-abi.obj" \
             "$root/tests/win95-audio-win16-abi.c"
@@ -1315,7 +1321,7 @@ ndis31_ddk_check() {
     (
         export WATCOM="$watcom_root"
         export INCLUDE="$ddk_dir:$watcom_root/h:$watcom_root/h/nt:$root/include:$water_inc"
-        "$watcom_bin_dir/wcc386" -zq -s -bt=nt -c \
+        "$watcom_bin_dir/wcc386" -zq -s -bt=nt \
             -dNDIS_MINIPORT_DRIVER \
             -dWHP_WIN95_NDIS31_USE_HISTORICAL_DDK \
             "-fo=$out_dir/win95-ndis31-header.obj" \
@@ -1334,7 +1340,7 @@ ndis31_adapter_check() {
     (
         export WATCOM="$watcom_root"
         export INCLUDE="$ddk_dir:$watcom_root/h:$watcom_root/h/nt:$root/include:$water_inc"
-        "$watcom_bin_dir/wcc386" -zq -s -wx -bt=nt -c \
+        "$watcom_bin_dir/wcc386" -zq -s -wx -bt=nt \
             -dNDIS_MINIPORT_DRIVER \
             -dWHP_RTL8111E_NDIS31_PROBE_ONLY \
             -dWHP_WIN95_NDIS31_USE_HISTORICAL_DDK \
