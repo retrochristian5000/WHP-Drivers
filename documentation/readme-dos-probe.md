@@ -534,3 +534,19 @@ configuration data (CFC), ATA ports or DMA. Linux CI uses the distribution
 QEMU as a baseline. Supplying a locally built WHP QEMU verifies that
 particular fork build. Neither test proves DOS boot, ATAPI packet I/O,
 actual IRQ delivery or an installable Windows driver.
+
+## VESA video report (2026-12-31)
+
+Run `WHPPROBE.EXE /V` (or `--vesa`), for example `WHPPROBE /V > VESA.TXT`.
+It lists the video BIOS's VESA version, video memory, every linear framebuffer
+mode, and whether monitor data, power saving and the 32-bit table are offered.
+
+- **Reads only:** it calls `INT 10h` functions `4F00h`, `4F01h`, `4F0Ah`,
+  `4F10h` (subfunction 0) and `4F15h` (subfunctions 0 and 1). It sets no mode.
+  Reading monitor data can make some screens flicker briefly.
+- **Notes on a mode:** `COLOR-LAYOUT`, `LINE-DIFFERS`, `NO-ADDRESS`, `TOO-BIG`.
+- **Tested:** `./build test-dos-vesa-report` uses synthetic BIOS answers. The
+  built program was also run under FreeDOS in QEMU 8.2.2 with five video
+  configurations. Real hardware is not tested yet.
+
+See [the display driver notes](win98se-display.md) for what the results mean.

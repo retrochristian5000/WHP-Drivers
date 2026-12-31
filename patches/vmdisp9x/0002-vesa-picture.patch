@@ -1,0 +1,167 @@
+--- a/boxvint.h
++++ b/boxvint.h
+@@ -35,6 +35,7 @@
+ #define VGA_SEQUENCER       0x3C4
+ #define VGA_SEQUENCER_DATA  0x3C5
+ #define VGA_PIXEL_MASK      0x3C6
++#define VGA_DAC_R_INDEX     0x3C7
+ #define VGA_DAC_W_INDEX     0x3C8
+ #define VGA_DAC_DATA        0x3C9
+ #define VGA_MISC_OUT_R      0x3CC
+--- a/vxd_vesa.c
++++ b/vxd_vesa.c
+@@ -403,6 +403,19 @@
+ 								}
+ 							}
+ 
++							/* WHP: skip color layouts this driver does not write */
++							if(!whp_vesa_colors_ok(m->bpp, modeinfo->RedFieldPosition,
++								modeinfo->GreenFieldPosition, modeinfo->BlueFieldPosition))
++							{
++								continue;
++							}
++							if(info->VESAVersion >= VESA_VBE_3_0 &&
++								!whp_vesa_colors_ok(m->bpp, modeinfo->LinRedFieldPosition,
++								modeinfo->LinGreenFieldPosition, modeinfo->LinBlueFieldPosition))
++							{
++								continue;
++							}
++
+ 							if(m->phy)
+ 							{
+ 								if(m->phy < fb_phy)
+@@ -737,45 +750,22 @@
+ 
+ static int VESA_modechoice(DWORD w, DWORD h, DWORD bpp)
+ {
+-	DWORD i = 0;
+-	
+-	// try #1: look for exact resolution and 32bpp
+-	for(i = 0; i < vesa_modes_cnt; i++)
+-	{
+-		if(vesa_modes[i].width == w && vesa_modes[i].height == h && vesa_modes[i].bpp == 32)
+-		{
+-			return i;
+-		}
+-	}
+-	
+-	// try #2: look for any larger resolution in 32 bpp
+-	for(i = 0; i < vesa_modes_cnt; i++)
+-	{
+-		if(vesa_modes[i].width >= w && vesa_modes[i].height >= h && vesa_modes[i].bpp == 32)
+-		{
+-			return i;
+-		}
+-	}
+-	
+-	// try #3: look for exact resolution in best bpp
+-	for(i = 0; i < vesa_modes_cnt; i++)
+-	{
+-		if(vesa_modes[i].width == w && vesa_modes[i].height == h && vesa_modes[i].bpp >= bpp)
+-		{
+-			return i;
+-		}
+-	}
++	DWORD i;
++	DWORD best = vesa_modes_cnt;
+ 	
+-	// try #4: lok for any larger resolution in best bpp
++	/* WHP: closest mode, not the first one that is large enough */
+ 	for(i = 0; i < vesa_modes_cnt; i++)
+ 	{
+-		if(vesa_modes[i].width >= w && vesa_modes[i].height >= h && vesa_modes[i].bpp >= bpp)
++		vesa_mode_t *m = &vesa_modes[i];
++		vesa_mode_t *b = &vesa_modes[best < vesa_modes_cnt ? best : i];
++		if(whp_vesa_better(w, h, bpp, m->width, m->height, m->bpp,
++			best < vesa_modes_cnt ? b->width : 0, b->height, b->bpp))
+ 		{
+-			return i;
++			best = i;
+ 		}
+ 	}
+ 	
+-	return vesa_modes_cnt;
++	return best;
+ }
+ 
+ static BOOL VESA_freqchoice(int mode, DWORD rr_min, DWORD rr_max, DWORD *freq)
+@@ -1116,6 +1106,19 @@
+ 			}
+ 		}
+ 
++		/* WHP: borders around a smaller desktop start black, not as old memory */
++		if(wblit.dst_padx != 0 || wblit.dst_pady != 0 || wblit.dst_w > w || wblit.dst_h > h)
++		{
++			DWORD n;
++			for(n = 0; n < 3; n++)
++			{
++				if(wblit.dst[n].flat.ptr != NULL)
++				{
++					memset(wblit.dst[n].flat.ptr, 0, video_stride);
++				}
++			}
++		}
++
+ 		async_blit_settime(refresh);
+ 
+ 		dbg_printf("mode set, mode_id=%d, i=%d, pitch=%d, buffers=%d\n", vesa_modes[mode].mode_id, mode, wram->regs.s.pitch, num_buffers);
+@@ -1255,7 +1258,7 @@
+ 	if((vesa_caps & VESA_CAP_NONVGA) == 0)
+ 	{
+ 		DWORD r, g, b;
+-		outp(VGA_DAC_W_INDEX, index);
++		outp(VGA_DAC_R_INDEX, index); /* WHP: reads have their own index */
+ 		r = inp(VGA_DAC_DATA);
+ 		g = inp(VGA_DAC_DATA);
+ 		b = inp(VGA_DAC_DATA);
+--- a/vxd_wram.c
++++ b/vxd_wram.c
+@@ -131,10 +131,23 @@
+ 
+ static void writepx24(blit_t *blit, DWORD x, DWORD y, DWORD px32)
+ {
+-	BYTE *ptr8 = &blit->dst[0].px8[blit->dst_pitch * y + x];
+-	ptr8[0] = px32 >> 16;
++	/* WHP: three bytes per pixel, blue first */
++	BYTE *ptr8 = &blit->dst[0].px8[blit->dst_pitch * y + x*3];
++	ptr8[0] = px32;
+ 	ptr8[1] = px32 >> 8;
+-	ptr8[2] = px32;
++	ptr8[2] = px32 >> 16;
++}
++
++/* WHP: 8-bit desktop on an 8-bit mode, color numbers pass straight through.
++ * The cursor masks work on them as well: 0 is black and 255 is white. */
++static DWORD readindex8(DWORD x, DWORD y)
++{
++	return ((BYTE*)wram)[wram->regs.s.fbstart + wram->regs.s.pitch*y + x];
++}
++
++static void writeindex8(blit_t *blit, DWORD x, DWORD y, DWORD px32)
++{
++	blit->dst[0].px8[blit->dst_pitch * y + x] = px32;
+ }
+ 
+ typedef DWORD (*readfn_h)(DWORD x, DWORD y);
+@@ -167,6 +180,12 @@
+ 		case MODE_15: writefn = writepx15; break;
+ 	}
+ 
++	if(blit->dst_mode == MODE_8 && wram->regs.s.mode == MODE_8)
++	{
++		readfn = readindex8;
++		writefn = writeindex8;
++	}
++
+ 	if(readfn == NULL || writefn == NULL) return;
+ 
+ 	//dbg_printf("wram_blit, mode=%d -> mode=%d, dst=%lX\n", wram->regs.s.mode, blit->dst_mode, blit->dst[0].flat.dw);
+@@ -176,7 +195,7 @@
+ 		for(x = blit->src_sx; x < blit->src_ex; x++)
+ 		{
+ 			px.dw = readfn(x, y);
+-			if(wram->regs.s.gamma_enable)
++			if(wram->regs.s.gamma_enable && blit->dst_mode != MODE_8)
+ 			{
+ 				px.c.r = wram->gamma.red[px.c.r];
+ 				px.c.g = wram->gamma.green[px.c.g];

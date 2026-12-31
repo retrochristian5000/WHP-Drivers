@@ -37,7 +37,7 @@ vesamini.vxd=1
 [WHPDISP]
 CopyFiles=WHPDISP.Files
 DelReg=WHPDISP.OldReg
-AddReg=WHPDISP.Reg,WHPDISP.Modes
+AddReg=WHPDISP.Reg,WHPDISP.Modes,WHPDISP.Vesa
 
 [WHPDISP.Files]
 vesamini.drv
@@ -73,6 +73,11 @@ HKR,"MODES\32\640,480"
 HKR,"MODES\32\800,600"
 HKR,"MODES\32\1024,768"
 HKR,"MODES\32\1280,1024"
+
+; Page flipping runs 32-bit code from the video BIOS, so it starts off.
+[WHPDISP.Vesa]
+HKLM,Software\vmdisp9x\vesa,HWDoubleBuffer,,0
+HKLM,Software\vmdisp9x\vesa,VRAMLimit,,32
 
 [Strings]
 WHP="WHP-Drivers (test only)"

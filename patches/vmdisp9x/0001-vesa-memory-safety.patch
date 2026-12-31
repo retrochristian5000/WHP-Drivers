@@ -1,0 +1,158 @@
+--- a/vxd_vesa.c
++++ b/vxd_vesa.c
+@@ -38,6 +38,7 @@
+ #include "pci.h" /* re-use PCI functions from SVGA */
+ 
+ #include "vesa.h"
++#include "vesa_rules.h" /* WHP */
+ #include "mtrr.h"
+ 
+ #define IO_IN8
+@@ -50,7 +51,6 @@
+ 
+ #define CHOOSE_SCREEN_FREQ
+ 
+-#define ISA_LFB 0xE0000000UL
+ #define V86_PAGE 0xB0 /* Is this OK? Any collisions? */
+ 
+ extern FBHDA_t *hda;
+@@ -318,7 +318,8 @@
+ 		if(vesa_buf_v86)
+ 		{
+ 			DWORD i;
+-			DWORD fb_phy = 0xFFFFFFFFF;
++			DWORD fb_phy = 0xFFFFFFFF;
++			DWORD kept = 0;
+ 			CRS_32 regs;
+ 			vesa_info_block_t *info = vesa_buf;
+ 			vesa_mode_info_t *modeinfo = (vesa_mode_info_t*)((char*)vesa_buf + MODE_OFFSET);
+@@ -363,6 +364,10 @@
+ 				}
+ 
+ 				alloc_modes_info(modes_count);
++				if(vesa_modes == NULL)
++				{
++					modes_count = 0;
++				}
+ 				modes = (WORD*)LIN_FROM_V86(info->VideoModePtr);
+ 
+ 				for(i = 0; i < modes_count; i++)
+@@ -384,7 +389,9 @@
+ 							m->width   = modeinfo->XResolution;
+ 							m->height  = modeinfo->YResolution;
+ 							m->bpp     = modeinfo->BitsPerPixel;
+-							m->pitch   = modeinfo->BytesPerScanLine;
++							/* WHP: linear modes have their own line length in VBE 3.0 */
++							m->pitch   = whp_vesa_line_bytes(info->VESAVersion,
++								modeinfo->BytesPerScanLine, modeinfo->LinBytesPerScanLine);
+ 							m->phy     = modeinfo->PhysBasePtr;
+ 							m->mode_id = modes[i];
+ 							m->flags   = modeinfo->ModeAttributes;
+@@ -458,15 +465,43 @@
+ 					vram_size = conf_vram_limit*1024*1024;
+ 				}
+ 				
+-				if(fb_phy == 0xFFFFFFFF)
++				/* WHP: never guess an address, another device may be there */
++				if(vesa_modes_cnt == 0 || fb_phy == 0xFFFFFFFF || vram_size == 0)
+ 				{
+-					fb_phy = ISA_LFB;
++					terror("No usable VESA framebuffer, abort\n");
++					tpause();
++					return FALSE;
+ 				}
+ 				
+ 				vram_phy = fb_phy;
+ 				
+ 				/* 9x have trobles with alloc large continuous memory block */
+ 				vram_lin = (void*)_MapPhysToLinear(vram_phy, vram_size, 0);
++				if((DWORD)vram_lin == 0xFFFFFFFF)
++				{
++					terror("Cannot map VESA framebuffer, abort\n");
++					tpause();
++					return FALSE;
++				}
++
++				/* WHP: keep only modes that lie fully inside the mapped memory */
++				for(i = 0; i < vesa_modes_cnt; i++)
++				{
++					if(whp_vesa_mode_fits(vesa_modes[i].width, vesa_modes[i].height,
++						vesa_modes[i].bpp, vesa_modes[i].pitch, vesa_modes[i].phy,
++						vram_phy, vram_size))
++					{
++						vesa_modes[kept] = vesa_modes[i];
++						kept++;
++					}
++				}
++				vesa_modes_cnt = kept;
++				if(vesa_modes_cnt == 0)
++				{
++					terror("No VESA mode fits in video memory, abort\n");
++					tpause();
++					return FALSE;
++				}
+ 
+ 				if(!wram_init(wram_size*1024*1024))
+ 				{
+@@ -814,6 +849,7 @@
+ 	DWORD mode = 0;
+ 	DWORD num_buffers = 0;
+ 	DWORD video_stride;
++	DWORD video_offset; /* WHP: this mode's own framebuffer start */
+ 	DWORD rr = 0;
+ 	DWORD pclk = 0;
+ 	CRS_32 regs;
+@@ -908,7 +944,9 @@
+ 		
+ 		video_bpp    = vesa_modes[mode].bpp;
+ 		video_pitch  = vesa_modes[mode].pitch;
+-		video_stride = h * video_pitch;
++		/* WHP: whole mode, not only the part the desktop covers */
++		video_stride = vesa_modes[mode].height * video_pitch;
++		video_offset = vesa_modes[mode].phy - vram_phy;
+ 
+ 		/* set DAC to 8BIT if supported */
+ 		if(bpp <= 8)
+@@ -1001,8 +1039,8 @@
+ 		}
+ 		
+ 		/* set VRAM destination */
+-		wblit.base.ptr = hda->vram_phylin;
+-		wblit.dst[0].flat.ptr = hda->vram_phylin;
++		wblit.base.ptr = (BYTE*)hda->vram_phylin + video_offset;
++		wblit.dst[0].flat.ptr = wblit.base.ptr;
+ 		wblit.dst[1].flat.ptr = NULL;
+ 		wblit.dst[2].flat.ptr = NULL;
+ 		wblit.dst_w     = vesa_modes[mode].width;
+@@ -1020,11 +1058,8 @@
+ 	
+ 		if(wblit.dst_w > w || wblit.dst_h > h)
+ 		{
+-			DWORD scans = wblit.dst_w/w;
+-			if((scans*h) > wblit.dst_h)
+-			{
+-				scans = wblit.dst_w/h;
+-			}
++			/* WHP: largest enlargement that fits both ways */
++			DWORD scans = whp_vesa_scale(wblit.dst_w, wblit.dst_h, w, h);
+ 			
+ 			wblit.dst_scans = scans;
+ 			wblit.dst_padx  = (wblit.dst_w - scans*w) / 2;
+@@ -1059,7 +1094,7 @@
+ 			DWORD lines = ((pages * P_SIZE) + video_pitch - 1) / video_pitch;
+ 			DWORD page_stride = lines * video_pitch;
+ 
+-			if(hda->vram_size >= (page_stride + video_stride))
++			if(hda->vram_size - video_offset >= (page_stride + video_stride))
+ 			{
+ 				wblit.dst[1].flat.dw = wblit.dst[0].flat.dw + page_stride;
+ 			}
+@@ -1070,7 +1105,7 @@
+ 			
+ 			if(num_buffers >= 3)
+ 			{
+-				if(hda->vram_size >= ((page_stride*2) + video_stride))
++				if(hda->vram_size - video_offset >= ((page_stride*2) + video_stride))
+ 				{
+ 					wblit.dst[2].flat.dw = wblit.dst[1].flat.dw + page_stride;
+ 				}

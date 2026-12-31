@@ -230,6 +230,7 @@ run_dos_host_tests() {
     step test-pci95-bios-read
     step test-pci-config-registers
     step test-dos-acpi-scan
+    step test-dos-vesa-report
     step test-probe-menu
     step test-dos-memory-survey
     step test-rtl8111e-pci-snapshot

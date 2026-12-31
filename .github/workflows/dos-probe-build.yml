@@ -13,7 +13,9 @@ on:
       - tools/probe/**
       - tools/verify_dos_mz.py
       - tools/package_dos_probe.py
-      - common/whp_bytes.h
+      - common/**
+      - drivers/display/win9x/**
+      - patches/vmdisp9x/**
       - packaging/win98se/**
       - third_party/vmdisp9x
       - tools/verify_win9x_drv.py

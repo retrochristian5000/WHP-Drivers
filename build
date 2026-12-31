@@ -362,6 +362,34 @@ test_win98se_display() {
         die "Win98 SE display INF safety verification failed"
     python3 -m unittest discover -s "$root/tests" -p 'test_win98se_display.py' ||
         die "Win98 SE display regressions failed"
+    need cc
+    mkdir -p "$build_dir/whp-tests"
+    cc -std=c89 -pedantic -Wall -Wextra -Werror \
+        -I"$root/drivers/display/win9x" "$root/tests/win9x-vesa-rules.c" \
+        -o "$build_dir/whp-tests/win9x-vesa-rules-host-test" ||
+        die "VESA safety rules host compilation failed"
+    "$build_dir/whp-tests/win9x-vesa-rules-host-test" ||
+        die "VESA safety rules regression failed"
+}
+
+# Run the driver's own patched pixel copier on the host, with guard bytes.
+test_win9x_vesa_blit() {
+    work=$1
+    blit_dir="$out_dir/host-test"
+    mkdir -p "$blit_dir"
+    for header in 3d_accel code32 vmm vxd vxd_halloc vxd_lib winhack; do
+        : > "$blit_dir/$header.h" # stand-ins; the test supplies the types
+    done
+    cp "$work/vxd_wram.c" "$blit_dir/"
+    tr -d '\r' < "$work/wram.h" > "$blit_dir/wram.h"
+    cp "$root/drivers/display/win9x/vesa_rules.h" \
+        "$root/tests/win9x-vesa-blit.c" "$blit_dir/"
+    # VMDisp9x targets 32-bit Watcom, so host pointer-size warnings are noise.
+    cc -std=gnu11 -w -I"$blit_dir" "$blit_dir/win9x-vesa-blit.c" \
+        -o "$blit_dir/win9x-vesa-blit" ||
+        die "display pixel copier host compilation failed"
+    "$blit_dir/win9x-vesa-blit" ||
+        die "display pixel copier regression failed"
 }
 
 # Build the GDI display driver pair from pinned VMDisp9x with OpenWatcom.
@@ -370,6 +398,7 @@ build_win98se_display() {
     watcom_check
     test_win98se_display
     need cc
+    need patch
     source_dir="$root/third_party/vmdisp9x"
     if [ ! -f "$source_dir/makefile" ] || [ ! -f "$source_dir/fixlink/fixlink.c" ]; then
         die "missing VMDisp9x: git submodule update --init --recursive third_party/vmdisp9x"
@@ -392,6 +421,18 @@ build_win98se_display() {
     mkdir -p "$out_dir/work"
     cp -R "$source_dir/." "$out_dir/work/"
     rm -rf "$out_dir/work/.git" "$out_dir/work/fixlink/.git"
+    # Patches use LF line endings; give the files they touch the same.
+    for name in boxvint.h vxd_vesa.c vxd_wram.c; do
+        tr -d '\r' < "$source_dir/$name" > "$out_dir/work/$name"
+    done
+    cp "$root/drivers/display/win9x/vesa_rules.h" "$out_dir/work/"
+    for change in "$root"/patches/vmdisp9x/*.patch; do
+        [ -f "$change" ] || die "VMDisp9x patches are missing"
+        (cd "$out_dir/work" && patch -p1 -N -F 0 < "$change") \
+            >> "$out_dir/patch.log" 2>&1 ||
+            die "patch no longer applies exactly: ${change##*/} (see $out_dir/patch.log)"
+    done
+    test_win9x_vesa_blit "$out_dir/work"
     (
         cd "$out_dir/work"
         export WATCOM="$watcom_root"
@@ -787,6 +828,16 @@ dos_probe_build() {
             "$root/drivers/bus/pci95/pci_dos_memory.c" ||
             die "DOS PCI memory audit compilation failed"
         "$watcom_bin_dir/wcc" -zq -wx -bt=dos -ms \
+            "-i=$root/tools/dos" \
+            "-fo=$out_dir/vesa_report.obj" \
+            "$root/tools/dos/vesa_report.c" ||
+            die "DOS VESA decoder compilation failed"
+        "$watcom_bin_dir/wcc" -zq -wx -bt=dos -ms \
+            "-i=$root/common" \
+            "-fo=$out_dir/whp_edid.obj" \
+            "$root/common/whp_edid.c" ||
+            die "DOS EDID decoder compilation failed"
+        "$watcom_bin_dir/wcc" -zq -wx -bt=dos -ms \
             "-i=$root/drivers/bus/pci95" \
             "-fo=$out_dir/amd12_topology.obj" \
             "$root/drivers/bus/pci95/amd12_topology.c" ||
@@ -871,6 +922,8 @@ dos_probe_build() {
             file "$out_dir/legacy_bios.obj" \
             file "$out_dir/whpprobe.obj" \
             file "$out_dir/acpi_scan.obj" \
+            file "$out_dir/vesa_report.obj" \
+            file "$out_dir/whp_edid.obj" \
             file "$out_dir/probe_menu.obj" \
             file "$out_dir/probe_scope.obj" \
             file "$out_dir/memory_survey.obj" \
@@ -901,6 +954,20 @@ test_dos_memory_survey() {
 }
 
 # Synthetic ACPI scan: no real physical memory reads.
+test_dos_vesa_report() {
+    need cc
+    out_dir="$build_dir/whp-tests"
+    mkdir -p "$out_dir"
+    cc -std=c89 -pedantic -Wall -Wextra -Werror \
+        -I"$root/tools/dos" \
+        "$root/tools/dos/vesa_report.c" \
+        "$root/tests/dos-vesa-report.c" \
+        -o "$out_dir/dos-vesa-report-host-test" ||
+        die "DOS VESA decoder host compilation failed"
+    "$out_dir/dos-vesa-report-host-test" ||
+        die "DOS VESA decoder regression failed"
+}
+
 test_dos_acpi_scan() {
     need cc
     out_dir="$build_dir/whp-tests"
@@ -1503,6 +1570,7 @@ case "${1:-}" in
     test-pci95-bios-read) test_pci95_bios_read ;;
     test-pci-config-registers) test_pci_config_registers ;;
     test-dos-acpi-scan) test_dos_acpi_scan ;;
+    test-dos-vesa-report) test_dos_vesa_report ;;
     test-probe-menu) test_probe_menu ;;
     test-probe-scope) test_probe_scope ;;
     test-dos-memory-survey) test_dos_memory_survey ;;
@@ -1531,5 +1599,5 @@ case "${1:-}" in
         cd "$root"
         exec python3 -m unittest discover -s tests -p 'test_vxd_format.py'
         ;;
-    *) printf 'Usage: %s {bootstrap|bootstrap-watcom|display-win16-check|display-ddk-check|audio-win16-check|audio-ddk-check|llvm-ndis31-abi-check|llvm-ndis31-core-audit|test-ndis31-llvm|ndis31-ddk-check|ndis31-adapter-check|test-ndis31-adapter|ndis31-ddk-inventory|ndis31-link-inventory|ndis31-link-audit|test-ndis31-libs|test-ndis31-audit|minivdd-check|check|smoke|smoke-vxd|smoke-radeon6410d|smoke-wdm|test-common|test-wdm|test-wdm-emulated|test-win98se-display|win98se-display-build|smoke-hda|test-hda-probe|test-hda-water|smoke-rtl8111e|test-rtl8111e-pci-snapshot|test-rtl8111e-win98se-pnp|test-rtl8111e-ndis50-ethernet|test-pci95-bridge|test-amd12-pcie-topology|test-pci-dos-memory|test-pci95-bios-read|test-pci-config-registers|test-dos-acpi-scan|test-probe-menu|test-probe-scope|test-dos-memory-survey|test-dos-version|test-dos-legacy-bios|test-fch-sata-identity|test-pci-piix3-ide|test-usb-pci-hci|test-brother-mfc290c|build-brother-mfc290c-macos|probe-brother-mfc290c-macos|probe-system-macos|test-dos-mz|dos-probe-build|dos-pci-build|inf-check|rtl8111e-inf-check|watcom-check|watcom-smoke-vxd|test-le|verify-vxd <file>|test-format}\n' "$0" >&2; exit 2 ;;
+    *) printf 'Usage: %s {bootstrap|bootstrap-watcom|display-win16-check|display-ddk-check|audio-win16-check|audio-ddk-check|llvm-ndis31-abi-check|llvm-ndis31-core-audit|test-ndis31-llvm|ndis31-ddk-check|ndis31-adapter-check|test-ndis31-adapter|ndis31-ddk-inventory|ndis31-link-inventory|ndis31-link-audit|test-ndis31-libs|test-ndis31-audit|minivdd-check|check|smoke|smoke-vxd|smoke-radeon6410d|smoke-wdm|test-common|test-wdm|test-wdm-emulated|test-win98se-display|win98se-display-build|smoke-hda|test-hda-probe|test-hda-water|smoke-rtl8111e|test-rtl8111e-pci-snapshot|test-rtl8111e-win98se-pnp|test-rtl8111e-ndis50-ethernet|test-pci95-bridge|test-amd12-pcie-topology|test-pci-dos-memory|test-pci95-bios-read|test-pci-config-registers|test-dos-acpi-scan|test-dos-vesa-report|test-probe-menu|test-probe-scope|test-dos-memory-survey|test-dos-version|test-dos-legacy-bios|test-fch-sata-identity|test-pci-piix3-ide|test-usb-pci-hci|test-brother-mfc290c|build-brother-mfc290c-macos|probe-brother-mfc290c-macos|probe-system-macos|test-dos-mz|dos-probe-build|dos-pci-build|inf-check|rtl8111e-inf-check|watcom-check|watcom-smoke-vxd|test-le|verify-vxd <file>|test-format}\n' "$0" >&2; exit 2 ;;
 esac

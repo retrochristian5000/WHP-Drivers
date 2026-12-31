@@ -138,6 +138,9 @@ class DisplayInfTests(unittest.TestCase):
         self.rejected("HKR,DEFAULT,RefreshRate,,-1",
                       "HKR,DEFAULT,RefreshRate,,-1\nHKR,DEFAULT,DDC,,1")
 
+    def test_page_flipping_starts_off(self):
+        self.rejected("HWDoubleBuffer,,0", "HWDoubleBuffer,,1")
+
     def test_license_notice_stays(self):
         self.rejected("MIT License", "see")
 

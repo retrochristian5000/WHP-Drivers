@@ -22,11 +22,9 @@ routines. `tools/verify_win9x_drv.py` checks both on every build.
 ## Source
 
 Both files are built from [VMDisp9x](https://github.com/JHRobotics/vmdisp9x),
-MIT License, pinned at `4bf7e8a` in `third_party/vmdisp9x`. No source changes
-are made here. The license text ships beside the driver as `VMDISP9X.TXT`.
-
-One compiler warning is expected in `vxd_vesa.c`: a constant has nine F digits
-where eight were meant. The compiler trims it to the intended value.
+MIT License, pinned at `4bf7e8a` in `third_party/vmdisp9x`. The build works on
+a copy and applies the fixes in [`patches/vmdisp9x`](../patches/vmdisp9x/README.md).
+The license text ships beside the driver as `VMDISP9X.TXT`.
 
 ## Build
 
@@ -58,69 +56,82 @@ file until all of these are done:
 
 - A backup or spare disk is ready, with a tested way back to `VGA.DRV`.
 - `WHPPROBE.EXE` confirms the graphics PCI ID on the HP.
-- The HP's video BIOS is confirmed as VESA 2.0 or later.
-- The group A gaps below are fixed.
+- `WHPPROBE /V` on the HP reports VESA 2.0 or later and a usable linear mode.
 - The QEMU test above passes.
 
 **Do not add the Radeon ID early.** A failed mode change can leave the screen
 black at every normal start.
 
-## VESA gaps (audit, 2026-12-31)
+## VESA support (audited and patched 2026-12-31)
 
-Read from pinned VMDisp9x `4bf7e8a` and compared with the VBE 3.0 standard.
-"Proven" means the driver's own code was run and gave the wrong result.
-None of these are fixed yet.
+Checked against the VBE 3.0 standard. "Run" means the driver's own code runs in
+the tests; "Rule" means its decision is tested but the VxD code around it is
+only compiled. **No fix here has run inside Windows yet.**
 
-### A. Fix before any real graphics card
+### Fixed: could write to the wrong memory
 
-| Gap | Where | Effect | Evidence |
-| --- | --- | --- | --- |
-| Framebuffer address is guessed as `E0000000h` if the BIOS gives none, and one address is used for every mode | `VESA_init_hw` | Could write to another device's memory | Code reading |
-| Framebuffer mapping failure and mode size against mapped memory are not checked | `VESA_init_hw`, `VESA_setmode_phy` | Could write outside mapped memory | Code reading |
-| Line length ignores the VBE 3.0 field for linear modes | `VESA_init_hw` uses `BytesPerScanLine` | Skewed picture where the two differ | VBE 3.0 |
-| Scaling a small mode onto a wide one divides width by height | `VESA_setmode_phy`, `scans` | 640x480 on 1920x1080 picks 4x, 2560x1920, and writes outside the screen memory | **Proven** |
+| Problem | Fix | Tested |
+| --- | --- | --- |
+| Address guessed as `E0000000h` when the BIOS gave none | Modes without an address are refused | Rule |
+| Line length ignored the VBE 3.0 linear field | The linear field is used when present | Rule |
+| Mapping failure and mode size were not checked | Only modes that fit the mapped memory are kept | Rule |
+| One address was used for every mode | Each mode draws at its own address | Compiled only |
+| Scaling 640x480 onto 1920x1080 picked 4x | Largest size that fits both ways, here 2x | Run |
 
-### B. Wrong picture on some cards
+### Fixed: wrong picture
 
-| Gap | Where | Effect | Evidence |
-| --- | --- | --- | --- |
-| 8-bit-only modes have no pixel writer | `wram_blit` | Blank screen | Code reading |
-| 24-bit pixels are placed at x, not 3x, with red and blue swapped | `writepx24` | Garbled picture | **Proven** |
-| First larger mode is taken, not the closest | `VESA_modechoice` | Small image with wide borders | Code reading |
-| Palette is read through the write register | `FBHDA_palette_get` | Wrong colors read back in native 8-bit modes | Code reading |
-| Red, green and blue positions are assumed, not read | `VESA_init_hw` | Swapped colors on unusual cards | Code reading |
+| Problem | Fix | Tested |
+| --- | --- | --- |
+| 24-bit pixels were misplaced, with red and blue swapped | Correct position and order | Run |
+| 8-bit-only modes stayed blank | Color numbers are copied directly | Run |
+| Borders showed old video memory | Cleared to black | Compiled only |
+| First larger mode was taken | The closest mode is taken | Rule |
+| Palette was read through the write register | Read register used | Compiled only |
+| Unusual color layouts were drawn wrongly | Those modes are skipped | Rule |
 
-### C. Faster drawing path
+### Fixed but switched off: page flipping
 
-| Gap | Where | Effect | Evidence |
-| --- | --- | --- | --- |
-| Port list offset is counted in words, but the standard uses bytes | `VESA_load_vbios_pm` | Reads the wrong table | VBE 2.0 and 3.0 |
-| Selector uses the physical address and a wrong length | `VESA_load_vbios_pm` | Page flipping could fault | Code reading |
+The BIOS's 32-bit table was read at the wrong offset and mapped at the wrong
+address. Both are corrected, but no BIOS available here offers the table, so
+this is **untested**. `WHPDISP.INF` sets `HWDoubleBuffer` to 0, and the driver
+then never loads or runs that BIOS code.
 
-### D. VESA features not present
+### Still missing
 
 | Feature | VESA call | What it would add |
 | --- | --- | --- |
 | Custom refresh rate | `4F02h` with timing block, `4F0Bh` | Written upstream but switched off |
-| Monitor data (EDID) | `4F15h` | The monitor's own best resolution; `common/whp_edid.c` can decode it |
+| Monitor data (EDID) in the driver | `4F15h` | The monitor's own best resolution |
 | Monitor power saving | `4F10h` | Screen sleep |
 | Save and restore video state | `4F04h` | Safer switching to and from full-screen DOS |
 
-### What QEMU can and cannot show
+One more item to check on real hardware: the driver places its BIOS buffer at
+`B0000h`, which could clash with a memory manager that uses that area.
 
-A read-only boot test asked QEMU 8.2.2's standard VGA BIOS directly:
+### What each QEMU card can test
 
-| Question | QEMU's answer | Meaning |
-| --- | --- | --- |
-| Custom pixel clock (`4F0Bh`) | Not supported | Refresh rates cannot be tested there |
-| Different linear line length | Never, in 93 modes | Line-length gap stays hidden |
-| Exact 32-bit mode for each size in `WHPDISP.INF` | Yes | Scaling bug stays hidden |
-| Monitor data (`4F15h`) | Supported | EDID can be developed there |
-| Power saving (`4F10h`) | Supported | Can be developed there |
-| Protected-mode table (`4F0Ah`) | Not supported | Group C stays hidden |
+From `WHPPROBE /V` under FreeDOS in QEMU 8.2.2:
 
-**So a clean QEMU run does not clear the Radeon.** Group A must be fixed, and
-the HP's own BIOS answers recorded, before its ID is enabled.
+| Card | Linear modes | 32-bit modes | Monitor data | Good for |
+| --- | --- | --- | --- | --- |
+| `ati-vga` | 67 | 20 | Yes | A second BIOS; not like the HD 6410D |
+| `cirrus` | 16 | None | No | 8-bit and 24-bit drawing |
+| `std` | 75 | 20 | Yes | First install |
+| `vmware` | 75 | 20 | No | No monitor data |
+
+None of them has a different linear line length or the 32-bit table. **So a
+clean QEMU run does not clear the Radeon.**
+
+### Record the HP's answers
+
+Start the HP from a plain DOS disk, not from Windows, and run:
+
+```
+WHPPROBE /V > VESA.TXT
+```
+
+It asks questions only and sets no video mode. Lines marked `NO-ADDRESS`,
+`LINE-DIFFERS`, `COLOR-LAYOUT` or `TOO-BIG` are the ones that matter.
 
 ## Known limits, from VMDisp9x
 

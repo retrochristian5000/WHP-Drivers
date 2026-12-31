@@ -17,6 +17,8 @@
 #include "pci_config_report.h"
 #include "probe_menu.h"
 #include "acpi_scan.h"
+#include "vesa_report.h"
+#include "../../common/whp_edid.h"
 #include "amd12_topology.h"
 #include "rtl8111e.h"
 #include "dos_version.h"
@@ -249,6 +251,129 @@ static int acpi_read_byte(void *context, uint32_t address, uint8_t *value)
     p = (const volatile uint8_t __far *)MK_FP(
         (unsigned int)(address >> 4), (unsigned int)(address & 15u));
     *value = *p;
+    return 0;
+}
+
+/* Video BIOS questions only. No mode is set and no state is changed. */
+static uint8_t vesa_block[WHP_VESA_CONTROLLER_BYTES];
+static uint16_t vesa_modes[256];
+
+static unsigned int vesa_call(unsigned int ax, unsigned int *bx,
+                              unsigned int cx, int with_buffer)
+{
+    union REGS inregs, outregs;
+    struct SREGS segregs;
+    memset(&inregs, 0, sizeof(inregs));
+    memset(&outregs, 0, sizeof(outregs));
+    memset(&segregs, 0, sizeof(segregs));
+    segread(&segregs);
+    inregs.w.ax = ax;
+    inregs.w.bx = *bx;
+    inregs.w.cx = cx;
+    if (with_buffer) {
+        void __far *buffer = (void __far *)vesa_block;
+        segregs.es = FP_SEG(buffer);
+        inregs.w.di = FP_OFF(buffer);
+    } else {
+        segregs.es = 0u;
+    }
+    int86x(0x10, &inregs, &outregs, &segregs);
+    *bx = outregs.w.bx;
+    return outregs.w.ax;
+}
+
+static void report_vesa_monitor(void)
+{
+    struct whp_edid_base edid;
+    unsigned int bx = 0u;
+    if (vesa_call(0x4f15u, &bx, 0u, 0) != 0x004fu) {
+        puts("    Monitor data (EDID): not offered by this BIOS");
+        return;
+    }
+    memset(vesa_block, 0, sizeof(vesa_block));
+    bx = 1u; /* read the first block */
+    if (vesa_call(0x4f15u, &bx, 0u, 1) != 0x004fu ||
+        whp_edid_parse_base(vesa_block, WHP_EDID_BASE_BYTES, &edid) !=
+            WHP_EDID_OK) {
+        puts("    Monitor data (EDID): offered, but no valid block was read");
+        return;
+    }
+    printf("    Monitor data (EDID): valid, version %u.%u, %s input\n",
+           (unsigned int)edid.edid_version, (unsigned int)edid.edid_revision,
+           edid.digital_input ? "digital" : "analog");
+    if (edid.has_detailed_timing)
+        printf("    Monitor's first timing: %ux%u at %lu kHz\n",
+               (unsigned int)edid.h_active, (unsigned int)edid.v_active,
+               (unsigned long)edid.pixel_clock_khz);
+}
+
+static int report_vesa(void)
+{
+    struct whp_vesa_controller info;
+    struct whp_vesa_mode mode;
+    const uint16_t __far *list;
+    unsigned int bx, count = 0u, i, linear = 0u, usable = 0u;
+    int complete = 0;
+
+    puts("WHPPROBE: VESA video BIOS report (questions only, no mode set)");
+    memset(vesa_block, 0, sizeof(vesa_block));
+    memcpy(vesa_block, "VBE2", 4);
+    bx = 0u;
+    if (vesa_call(0x4f00u, &bx, 0u, 1) != 0x004fu ||
+        !whp_vesa_read_controller(vesa_block, sizeof(vesa_block), &info)) {
+        puts("    No VESA BIOS answered.");
+        return 1;
+    }
+    printf("    VESA version %u.%u; video memory %lu KiB; capabilities %08lXh\n",
+           (unsigned int)(info.version >> 8), (unsigned int)(info.version & 0xffu),
+           (unsigned long)info.memory_64k * 64UL,
+           (unsigned long)info.capabilities);
+    /* Copy the list now: it may lie in the buffer that later calls reuse. */
+    list = (const uint16_t __far *)MK_FP(info.list_segment, info.list_offset);
+    while (count < sizeof(vesa_modes) / sizeof(vesa_modes[0])) {
+        if (list[count] == 0xffffu) {
+            complete = 1;
+            break;
+        }
+        vesa_modes[count] = list[count];
+        ++count;
+    }
+    puts("    Linear framebuffer modes (number, size, depth, line, address):");
+    for (i = 0u; i < count; ++i) {
+        memset(vesa_block, 0, sizeof(vesa_block));
+        bx = 0u;
+        if (vesa_call(0x4f01u, &bx, vesa_modes[i], 1) != 0x004fu ||
+            !whp_vesa_read_mode(&info, vesa_modes[i], vesa_block,
+                                WHP_VESA_MODE_BYTES, &mode))
+            continue;
+        ++linear;
+        printf("    %04Xh %4ux%-4u %2u-bit %5u %08lXh%s%s%s%s\n",
+               (unsigned int)mode.number, (unsigned int)mode.width,
+               (unsigned int)mode.height, (unsigned int)mode.bpp,
+               (unsigned int)mode.linear_line, (unsigned long)mode.address,
+               mode.notes & WHP_VESA_NOTE_NO_ADDRESS ? " NO-ADDRESS" : "",
+               mode.notes & WHP_VESA_NOTE_LINE_DIFFERS ? " LINE-DIFFERS" : "",
+               mode.notes & WHP_VESA_NOTE_COLORS ? " COLOR-LAYOUT" : "",
+               mode.notes & WHP_VESA_NOTE_TOO_BIG ? " TOO-BIG" : "");
+        /* The driver copes with a different line length, not with these. */
+        if (!(mode.notes & (WHP_VESA_NOTE_NO_ADDRESS | WHP_VESA_NOTE_COLORS |
+                            WHP_VESA_NOTE_TOO_BIG)))
+            ++usable;
+    }
+    printf("    %u mode(s) listed, %u linear, %u usable by the driver\n",
+           count, linear, usable);
+    if (!complete)
+        puts("    WARNING: mode list has no end marker in 256 entries.");
+    bx = 0u;
+    printf("    32-bit BIOS table (4F0Ah): %s\n",
+           vesa_call(0x4f0au, &bx, 0u, 0) == 0x004fu ? "offered" : "not offered");
+    bx = 0u;
+    printf("    Monitor power saving (4F10h): %s\n",
+           vesa_call(0x4f10u, &bx, 0u, 0) == 0x004fu ? "offered" : "not offered");
+    report_vesa_monitor();
+    printf("    Windows 98 SE display driver needs VESA 2.0 and a linear mode: %s\n",
+           info.version >= 0x0200u && usable ? "met" : "NOT met");
+    puts("    This does not prove that a Windows driver will work.");
     return 0;
 }
 
@@ -1085,7 +1210,7 @@ static int menu_main(void)
             printf(" %c %u. %s\n", i == selected ? '>' : ' ',
                    i, whp_probe_menu_label(i));
         puts("\n[Up/Down] Select [Enter/1-9] Open [Esc/0] Exit");
-        puts("Batch reports: WHPPROBE /R, /A, /M or /C");
+        puts("Batch reports: WHPPROBE /R, /A, /M, /C or /V");
         puts("Read-only inspection; no driver installation.");
         action = whp_probe_menu_key(&selected, menu_read_key());
         if (action == WHP_MENU_EXIT) {
@@ -1106,6 +1231,7 @@ static int menu_main(void)
                 puts("Conventional memory boundary unavailable.");
             puts("Boundary does not measure free RAM.");
             puts("\n[M] Memory/PCI survey  [C] ACPI scan  [Enter/Esc] Menu");
+            puts("VESA video report: run WHPPROBE /V > VESA.TXT");
             for (;;) {
                 int key = menu_read_key();
                 if (key == 13 || key == 27)
@@ -1154,6 +1280,9 @@ int main(int argc, char **argv)
     if (argc == 2 && (strcmp(argv[1], "/C") == 0 ||
                       strcmp(argv[1], "--acpi") == 0))
         return report_acpi();
+    if (argc == 2 && (strcmp(argv[1], "/V") == 0 ||
+                      strcmp(argv[1], "--vesa") == 0))
+        return report_vesa();
     if (argc == 2 && (strcmp(argv[1], "/M") == 0 ||
                       strcmp(argv[1], "--memory") == 0))
         return report_memory_resources(0);
@@ -1170,11 +1299,12 @@ int main(int argc, char **argv)
     }
     if (argc == 2 && (strcmp(argv[1], "/?") == 0 ||
                       strcmp(argv[1], "--help") == 0)) {
-        puts("WHPPROBE [/R|/A|/M|/S|/C|/?]");
+        puts("WHPPROBE [/R|/A|/M|/S|/C|/V|/?]");
         puts("No option: DOS menu when interactive; report if redirected.");
         puts("/R = standard report; /A = all PCI; /M = memory survey.");
         puts("/S = explicit COM1-4 BIOS status; may consume UART flags.");
         puts("/C = read-only legacy ACPI firmware scan.");
+        puts("/V = VESA video BIOS report; sets no video mode.");
         return 0;
     }
     if (argc != 1) {

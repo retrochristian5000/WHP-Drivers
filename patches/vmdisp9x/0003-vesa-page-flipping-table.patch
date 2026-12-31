@@ -1,0 +1,52 @@
+--- a/vxd_vesa.c
++++ b/vxd_vesa.c
+@@ -551,7 +551,11 @@
+ 
+ 				vesa_valid  = TRUE;
+ 
+-				VESA_load_vbios_pm();
++				/* WHP: BIOS 32-bit code is only needed for page flipping */
++				if(conf_hw_double_buf > 0)
++				{
++					VESA_load_vbios_pm();
++				}
+ 
+ 				wblit.num_changes = 0;
+ 				timer_set = async_blit_init(&wblit, VESA_draw);
+@@ -677,19 +681,19 @@
+ 			terrorf("vbios32[3] = %X\n", vbios32[3]);
+ 			terrorf("code size = %d\n", code_size);
+ */
+-			if(vbios32[VESA_PMTABLE_OFF_PORTS])
++			if(vbios32 != NULL && bios_pm[VESA_PMTABLE_OFF_PORTS])
+ 			{
+-				ports = vbios32 + vbios32[VESA_PMTABLE_OFF_PORTS];
+-				// ^ some BIOSes has this table after the code to copy
++				/* WHP: the offset is in bytes. Read the BIOS itself, because
++				 * some BIOSes have this table after the code to copy. */
++				WORD *ports_end = (WORD*)((BYTE*)bios_pm + 0xFFF0);
++				ports = (WORD*)((BYTE*)bios_pm + bios_pm[VESA_PMTABLE_OFF_PORTS]);
+ 				
+-				while(*ports != 0xFFFF)
++				while(ports < ports_end && *ports != 0xFFFF)
+ 				{
+-					//dbg_printf("port: %04X\n", *ports);
+-					//terrorf("port: = %X\n", *ports);
+ 					ports++;
+ 				}
+ 				ports++;
+-				if(*ports != 0xFFFF)
++				if(ports < ports_end && *ports != 0xFFFF)
+ 				{
+ 					DWORD mem_adr = *((DWORD*)ports);
+ 					DWORD mem_size = ports[2];
+@@ -702,7 +706,8 @@
+ 						DWORD hi  = 0;
+ 						DWORD low = 0;
+ 						DWORD selector;
+-						_BuildDescriptorDWORDs(mem_adr, RoundToPages(mem_adr), 0x92, 0x80, 0, &hi, &low);
++						/* WHP: mapped address and real length, limit counts from zero */
++						_BuildDescriptorDWORDs(vbios32_mem, RoundToPages(mem_size) - 1, 0x92, 0x80, 0, &hi, &low);
+ 	
+ 						_Allocate_GDT_Selector(hi, low, 0, &selector, NULL);
+ 						vbios32_sel = selector & 0xFFFF; // << 16;

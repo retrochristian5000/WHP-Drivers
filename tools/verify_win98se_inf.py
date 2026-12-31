@@ -14,7 +14,8 @@ from whp_inf import InfError, parse
 
 PATH = Path(__file__).resolve().parents[1] / "packaging/win98se/WHPDISP.INF"
 TEST_CARD = "PCI\\VEN_1234&DEV_1111"
-LISTS = ("whpdisp.files", "whpdisp.oldreg", "whpdisp.reg", "whpdisp.modes")
+LISTS = ("whpdisp.files", "whpdisp.oldreg", "whpdisp.reg", "whpdisp.modes",
+         "whpdisp.vesa")
 EXPECTED = {
     "version": {
         "signature": '"$CHICAGO$"',
@@ -31,7 +32,7 @@ EXPECTED = {
     "whpdisp": {
         "copyfiles": "WHPDISP.Files",
         "delreg": "WHPDISP.OldReg",
-        "addreg": "WHPDISP.Reg,WHPDISP.Modes",
+        "addreg": "WHPDISP.Reg,WHPDISP.Modes,WHPDISP.Vesa",
     },
     "whpdisp.files": ["vesamini.drv", "vesamini.vxd"],
     "whpdisp.oldreg": ["HKR,,Ver", "HKR,,DevLoader", "HKR,DEFAULT",
@@ -46,6 +47,10 @@ EXPECTED = {
         'HKR,DEFAULT,vdd,,"*vdd"',
     ],
     "whpdisp.modes": None,   # checked line by line below
+    "whpdisp.vesa": [
+        "HKLM,Software\\vmdisp9x\\vesa,HWDoubleBuffer,,0",
+        "HKLM,Software\\vmdisp9x\\vesa,VRAMLimit,,32",
+    ],
     "strings": {
         "whp": '"WHP-Drivers (test only)"',
         "disk": '"WHP Windows 98 SE display test disk"',
