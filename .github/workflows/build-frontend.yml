@@ -27,6 +27,8 @@ on:
       - drivers/network/rtl8111e/win98se_pnp.*
       - drivers/network/rtl8111e/miniport_core.*
       - tests/rtl8111e-win98se-pnp.c
+      - drivers/network/rtl8111e/ndis50_ethernet.*
+      - tests/rtl8111e-ndis50-ethernet.c
       - tools/dos/**
       - tools/verify_dos_mz.py
       - tests/pci95-bios-read.c
@@ -62,6 +64,8 @@ on:
       - drivers/network/rtl8111e/win98se_pnp.*
       - drivers/network/rtl8111e/miniport_core.*
       - tests/rtl8111e-win98se-pnp.c
+      - drivers/network/rtl8111e/ndis50_ethernet.*
+      - tests/rtl8111e-ndis50-ethernet.c
       - tools/dos/**
       - tools/verify_dos_mz.py
       - tests/pci95-bios-read.c

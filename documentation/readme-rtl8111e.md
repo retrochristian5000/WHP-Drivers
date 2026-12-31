@@ -307,3 +307,68 @@ for the historical DDK):
 - [Microsoft: WDM version differences](https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/differences-in-wdm-versions)
 - [Microsoft: archived NdisMQueryAdapterResources](https://learn.microsoft.com/en-us/previous-versions/windows/hardware/network/ff553571(v=vs.85))
 - [Microsoft: IRP_MN_SURPRISE_REMOVAL](https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/irp-mn-surprise-removal)
+
+
+### NDIS 5 Ethernet OID reference and exact receive filtering
+
+A Win98 SE miniport needs actual query/set handlers, not the NDIS 3.1
+compile-only adapter's unconditional failure stubs. The new
+`ndis50_ethernet.{h,c}` is a portable addressing/filter reference
+implementation. The subset handles:
+
+| OID | Operation |
+| --- | --- |
+| OID_GEN_SUPPORTED_LIST | Query the six implemented reference OIDs only |
+| OID_GEN_CURRENT_PACKET_FILTER | Query or prepare a replacement mask |
+| OID_802_3_PERMANENT_ADDRESS | Query hardware station address evidence |
+| OID_802_3_CURRENT_ADDRESS | Query active station address evidence |
+| OID_802_3_MULTICAST_LIST | Query or prepare a replacement list |
+| OID_802_3_MAXIMUM_LIST_SIZE | Query the bounded 32-entry reference capacity |
+
+NDIS supplies a combined multicast list and packet-filter mask; a set
+replaces, rather than accumulates, previous state. Initialization accepts
+no packets until a filter is selected. Destination decisions distinguish
+directed, selected multicast, all multicast, broadcast and promiscuous
+traffic independently. Broadcast is not accepted merely because all
+multicast is enabled. A multicast hardware hash collision must not
+admit an unselected group at the exact software indication boundary.
+Permanent and active addresses can differ. No fabricated MAC/link state
+or foreign traffic is admitted by the default filter.
+
+Numeric OID and filter values match Microsoft's public ntddndis.h
+definitions. The reference uses bytewise little-endian scalars, validates
+fixed lengths, bounds address-list sizes, rejects non-group addresses,
+and returns transferred/needed counts without partial query writes.
+A set constructs a separate candidate; the eventual DDK-backed adapter
+must commit it only after successful hardware programming, under its
+serialization lock, and complete the actual NDIS request afterward.
+On reset or resume it must restore (or explicitly reestablish) the
+active filter before enabling receive indications. Invalid or unsupported
+requests leave the prior state intact.
+
+The model does **not** replace an authenticated NDIS 5.0 DDK header, define
+actual NDIS_STATUS numeric values, implement MiniportQueryInformation/
+MiniportSetInformation callbacks or claim a complete mandatory OID table.
+In particular, link speed/status, media, frame bounds, statistics,
+lookahead, physical receive programming and power OIDs still need
+documented implementations. No .SYS or active INF is produced.
+
+```sh
+./build test-rtl8111e-ndis50-ethernet
+WHP_DRIVER_PROFILE=rtl8111e ./build.sh test-fast
+```
+
+Tests cover all 32 combinations of Ethernet filter flags against six
+destination categories (192 vectors), short/misaligned buffers, list
+replacement/clear/capacity, and rejected transaction state. Pinned LLVM
+CI additionally compiles a standalone i386 COFF policy object. These
+are offline tests; real RTL8111E receive/DMA and Win98 SE loader remain
+separate gates.
+
+Primary sources:
+
+- [Microsoft archived NDIS 5.x query callback](https://learn.microsoft.com/en-us/previous-versions/windows/hardware/network/ff550490(v=vs.85))
+- [Microsoft packet-filter OID semantics](https://learn.microsoft.com/en-us/windows-hardware/drivers/network/oid-gen-current-packet-filter)
+- [Microsoft Ethernet multicast-list OID](https://learn.microsoft.com/en-us/windows-hardware/drivers/network/oid-802-3-multicast-list)
+- [Microsoft archived CE 5.0 packet-filter OID (semantic comparison, not Win98 ABI)](https://learn.microsoft.com/en-us/previous-versions/windows/embedded/aa448106(v=msdn.10))
+- [Microsoft public ntddndis.h definitions (modern header, constants cross-check only)](https://github.com/microsoft/win32metadata/blob/main/generation/WinSDK/RecompiledIdlHeaders/shared/ntddndis.h)

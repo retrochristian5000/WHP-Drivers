@@ -265,6 +265,7 @@ run_fast_tests() {
             step test-pci95-bios-read
             step test-rtl8111e-pci-snapshot
             step test-rtl8111e-win98se-pnp
+            step test-rtl8111e-ndis50-ethernet
             step test-dos-mz
             run_ndis31_tests ;;
     esac

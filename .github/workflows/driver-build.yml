@@ -79,6 +79,7 @@ jobs:
           test -s "$output/rtl8111e-miniport-core.obj"
           test -s "$output/rtl8111e-dma-ring.obj"
           test -s "$output/rtl8111e-win98se-pnp.obj"
+          test -s "$output/rtl8111e-ndis50-ethernet.obj"
           test -s "$output/hda-probe.obj"
           test -s "$output/radeon6410d-pci-id.obj"
           sh ./build.sh verify-vxd "$output/WHPTEST.VXD"
