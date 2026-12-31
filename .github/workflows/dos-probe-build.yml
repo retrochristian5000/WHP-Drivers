@@ -17,6 +17,7 @@ on:
       - drivers/network/rtl8111e/identity.c
       - drivers/network/rtl8111e/rtl8111e.h
       - drivers/storage/fch_sata/**
+      - drivers/storage/piix3_ide/**
       - drivers/usb/**
       - tests/dos-*.c
       - tests/test_dos_*.py

@@ -472,3 +472,38 @@ Historical contracts:
 - OpenWatcom 16-bit DOS tools: https://open-watcom.github.io/open-watcom-v2-wikidocs/cguide.html
 - Windows 95 Restart in MS-DOS Mode: https://www.betaarchive.com/wiki/index.php/Microsoft_KB_Archive/138996
 - NDIS 2 real-mode compatibility via NDIS2SUP.VXD: https://techshelps.github.io/MSDN/DNWIN95/HTML/S637B.HTM
+
+### PIIX3 IDE PCI snapshot and QEMU compatibility test
+
+The Intel 82371SB IDE function (8086:7010) has a separate decoder in
+`drivers/storage/piix3_ide/pci_snapshot.{h,c}`. It reports the PCI command
+I/O and bus-master bits, the class/programming-interface consistency,
+BMIBA's 16-byte I/O aperture format and whether its base is assigned,
+and both IDETIM values when a complete snapshot is available. These are
+register-derived expectations, not observations of actual I/O decoding,
+interrupt delivery or attached ATA/ATAPI drives. A missing 64-byte-header
+extension is not equivalent to an IDETIM value of zero. The two nominal
+compatibility command/control port pairs and IRQ numbers are reported
+without accessing the ports. PIIX4 (8086:7111) and AHCI are not aliases.
+
+Primary reference: Intel [82371FB/82371SB PCI ISA IDE Xcelerator,
+290550-001, May 1996](https://bitsavers.trailing-edge.com/components/intel/pci/290550-001_82371FB_82371SB_PCI_ISA_IDE_Xcelerator_199605.pdf),
+function 1 configuration registers, §2.3. In the WHP QEMU fork the
+corresponding model is `hw/ide/piix.c` and the opt-in strict decode logic
+is in `hw/ide/pci.c`. The probe does not assume the optional emulation
+strictness is active; it reports the silicon-derived expected decode.
+
+```sh
+./build test-pci-piix3-ide
+python3 tools/qemu_piix3_snapshot.py --qemu /path/to/qemu-system-i386
+```
+
+The second command starts a paused, diskless disposable emulator, uses
+qtest to read the PIIX3 PCI configuration from the `pc` machine, and
+runs the same C decoder as the DOS utility. It also checks that the
+`q35` machine does not expose that PIIX3 IDE identity. Its only port writes
+are to the virtual PCI configuration-address selector (CF8), never to
+configuration data (CFC), ATA ports or DMA. Linux CI uses the distribution
+QEMU as a baseline. Supplying a locally built WHP QEMU verifies that
+particular fork build. Neither test proves DOS boot, ATAPI packet I/O,
+actual IRQ delivery or an installable Windows driver.

@@ -356,6 +356,21 @@ test_fch_sata_identity() {
         die "FCH SATA PCI identity regression failed"
 }
 
+# Read-only PIIX3 PCI register evidence; compatible with the DOS C89 frontend.
+test_pci_piix3_ide() {
+    need cc
+    out_dir="$build_dir/whp-tests"
+    mkdir -p "$out_dir"
+    cc -std=c89 -pedantic -Wall -Wextra -Werror \
+        -I"$root/drivers/storage/piix3_ide" \
+        "$root/drivers/storage/piix3_ide/pci_snapshot.c" \
+        "$root/tests/pci-piix3-ide.c" \
+        -o "$out_dir/pci-piix3-ide-host-test" ||
+        die "PIIX3 IDE snapshot test compilation failed"
+    "$out_dir/pci-piix3-ide-host-test" ||
+        die "PIIX3 IDE snapshot regression failed"
+}
+
 # Synthetic USB controller PCI snapshots: never touches controllers or ports.
 test_usb_pci_hci() {
     need cc
@@ -597,6 +612,11 @@ dos_probe_build() {
             "$root/drivers/storage/fch_sata/identity.c" ||
             die "DOS FCH SATA identity compilation failed"
         "$watcom_bin_dir/wcc" -zq -wx -bt=dos -ms \
+            "-i=$root/drivers/storage/piix3_ide" \
+            "-fo=$out_dir/piix3_ide_snapshot.obj" \
+            "$root/drivers/storage/piix3_ide/pci_snapshot.c" ||
+            die "DOS PIIX3 IDE snapshot compilation failed"
+        "$watcom_bin_dir/wcc" -zq -wx -bt=dos -ms \
             "-i=$root/drivers/usb" \
             "-fo=$out_dir/usb_pci_hci.obj" \
             "$root/drivers/usb/pci_hci.c" ||
@@ -630,6 +650,7 @@ dos_probe_build() {
             "-i=$root/tools/dos" \
             "-i=$root/drivers/usb" \
             "-i=$root/drivers/storage/fch_sata" \
+            "-i=$root/drivers/storage/piix3_ide" \
             "-i=$root/drivers/bus/pci95" \
             "-i=$root/drivers/network/rtl8111e" \
             "-fo=$out_dir/whpprobe.obj" \
@@ -644,6 +665,7 @@ dos_probe_build() {
             "file $out_dir/amd12_topology.obj" \
             "file $out_dir/identity.obj" \
             "file $out_dir/sata_identity.obj" \
+            "file $out_dir/piix3_ide_snapshot.obj" \
             "file $out_dir/usb_pci_hci.obj" \
             "file $out_dir/dos_version.obj" \
             "file $out_dir/legacy_bios.obj" \
@@ -1216,6 +1238,7 @@ case "${1:-}" in
     test-dos-version) test_dos_version ;;
     test-dos-legacy-bios) test_dos_legacy_bios ;;
     test-fch-sata-identity) test_fch_sata_identity ;;
+    test-pci-piix3-ide) test_pci_piix3_ide ;;
     test-usb-pci-hci) test_usb_pci_hci ;;
     test-brother-mfc290c) test_brother_mfc290c ;;
     build-brother-mfc290c-macos) build_brother_mfc290c_macos ;;
@@ -1237,5 +1260,5 @@ case "${1:-}" in
         cd "$root"
         exec python3 -m unittest discover -s tests -p 'test_vxd_format.py'
         ;;
-    *) printf 'Usage: %s {bootstrap|bootstrap-watcom|display-win16-check|display-ddk-check|audio-win16-check|audio-ddk-check|llvm-ndis31-abi-check|llvm-ndis31-core-audit|test-ndis31-llvm|ndis31-ddk-check|ndis31-adapter-check|test-ndis31-adapter|ndis31-ddk-inventory|ndis31-link-inventory|ndis31-link-audit|test-ndis31-libs|test-ndis31-audit|minivdd-check|check|smoke|smoke-vxd|smoke-radeon6410d|smoke-hda|test-hda-probe|test-hda-water|smoke-rtl8111e|test-rtl8111e-pci-snapshot|test-pci95-bridge|test-amd12-pcie-topology|test-pci-dos-memory|test-pci95-bios-read|test-pci-config-registers|test-probe-menu|test-probe-scope|test-dos-memory-survey|test-dos-version|test-dos-legacy-bios|test-fch-sata-identity|test-usb-pci-hci|test-brother-mfc290c|build-brother-mfc290c-macos|probe-brother-mfc290c-macos|probe-system-macos|test-dos-mz|dos-probe-build|dos-pci-build|inf-check|rtl8111e-inf-check|watcom-check|watcom-smoke-vxd|test-le|verify-vxd <file>|test-format}\n' "$0" >&2; exit 2 ;;
+    *) printf 'Usage: %s {bootstrap|bootstrap-watcom|display-win16-check|display-ddk-check|audio-win16-check|audio-ddk-check|llvm-ndis31-abi-check|llvm-ndis31-core-audit|test-ndis31-llvm|ndis31-ddk-check|ndis31-adapter-check|test-ndis31-adapter|ndis31-ddk-inventory|ndis31-link-inventory|ndis31-link-audit|test-ndis31-libs|test-ndis31-audit|minivdd-check|check|smoke|smoke-vxd|smoke-radeon6410d|smoke-hda|test-hda-probe|test-hda-water|smoke-rtl8111e|test-rtl8111e-pci-snapshot|test-pci95-bridge|test-amd12-pcie-topology|test-pci-dos-memory|test-pci95-bios-read|test-pci-config-registers|test-probe-menu|test-probe-scope|test-dos-memory-survey|test-dos-version|test-dos-legacy-bios|test-fch-sata-identity|test-pci-piix3-ide|test-usb-pci-hci|test-brother-mfc290c|build-brother-mfc290c-macos|probe-brother-mfc290c-macos|probe-system-macos|test-dos-mz|dos-probe-build|dos-pci-build|inf-check|rtl8111e-inf-check|watcom-check|watcom-smoke-vxd|test-le|verify-vxd <file>|test-format}\n' "$0" >&2; exit 2 ;;
 esac

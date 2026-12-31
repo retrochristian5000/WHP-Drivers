@@ -218,6 +218,7 @@ run_dos_host_tests() {
     step test-dos-version
     step test-dos-legacy-bios
     step test-fch-sata-identity
+    step test-pci-piix3-ide
     step test-usb-pci-hci
     step test-hda-probe
     step test-pci95-bridge

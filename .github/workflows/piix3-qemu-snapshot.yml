@@ -1,0 +1,22 @@
+name: WHP-Drivers PIIX3 QEMU snapshot
+on:
+  push:
+    branches: [main]
+    paths:
+      - drivers/storage/piix3_ide/**
+      - tests/pci-piix3-ide.c
+      - tools/qemu_piix3_snapshot.py
+      - .github/workflows/piix3-qemu-snapshot.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qemu-pci:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Install distro QEMU baseline (not WHP fork)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-x86
+      - name: Decode virtual PCI snapshots without guest media
+        run: python3 tools/qemu_piix3_snapshot.py --qemu qemu-system-i386

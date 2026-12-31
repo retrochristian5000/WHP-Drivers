@@ -21,6 +21,7 @@
 #include "dos_version.h"
 #include "legacy_bios.h"
 #include "identity.h" /* storage mode evidence only */
+#include "pci_snapshot.h" /* Intel PIIX3 evidence, not ATA port I/O */
 #include "pci_hci.h" /* USB HCI evidence only */
 #include "../probe/probe_scope.h"
 
@@ -29,6 +30,7 @@ static struct whp_pci95_bridge bridge_info;
 static struct whp_amd12_pcie_port_info root_info;
 static struct whp_rtl8111e_pci_snapshot nic_info;
 static struct whp_storage_pci_identity storage_info;
+static struct whp_piix3_ide_snapshot piix3_info;
 static struct whp_usb_pci_hci usb_info;
 static struct whp_pci_dos_bar pci_bar;
 
@@ -310,6 +312,37 @@ static void print_bar_memory(const uint8_t *cfg, size_t cfg_size,
     }
 }
 
+static void print_piix3_ide(const uint8_t *cfg, unsigned int length)
+{
+    unsigned int i;
+    if (!whp_piix3_ide_decode(cfg, length, &piix3_info))
+        return;
+    printf("    PIIX3 IDE 8086:7010 PI=%02Xh class/header=%s\n",
+           (unsigned int)piix3_info.prog_if,
+           piix3_info.class_contract_ok ? "expected" : "unexpected");
+    if (!piix3_info.class_contract_ok)
+        return;
+    printf("    PCI IOSE=%u BME=%u BMIBA=%08lXh (%s)\n",
+           (unsigned int)piix3_info.io_enabled,
+           (unsigned int)piix3_info.bus_master_enabled,
+           (unsigned long)piix3_info.bmiba_raw,
+           !piix3_info.bmiba_format_valid ? "invalid format" :
+           (piix3_info.bmiba_assigned ? "assigned" : "unassigned"));
+    for (i = 0u; i < 2u; ++i) {
+        const struct whp_piix3_ide_channel *c = &piix3_info.channel[i];
+        printf("    %s CMD=%04Xh CTL=%04Xh nominal IRQ=%u ",
+               i ? "Secondary" : "Primary",
+               (unsigned int)c->command_port, (unsigned int)c->control_port,
+               (unsigned int)c->legacy_irq);
+        if (c->timing_present)
+            printf("IDETIM=%04Xh ", (unsigned int)c->idetim);
+        else
+            printf("IDETIM unread ");
+        printf("expected decode=%s\n", whp_piix3_decode_name(c->expected_decode));
+    }
+    puts("    Register-derived expectation only; actual IRQ/ATA/DMA untested.");
+}
+
 /* Named fields come only from a BIOS-read PCI configuration snapshot.
  * Never touch a BAR address, read device MMIO or infer active driver support.
  */
@@ -548,7 +581,7 @@ static int run_report(int show_all_pci)
     unsigned int found_bridges = 0, found_nics = 0, found_hda = 0, found_storage = 0, found_usb = 0, found_isa_bridges = 0, found_serial = 0, read_errors = 0;
     unsigned int snapshot_size, devfn;
     unsigned int id_vendor, id_device, cls, subclass;
-    int wanted_bridge, wanted_nic, wanted_hda, wanted_storage, wanted_usb, wanted_isa_bridge, wanted_serial;
+    int wanted_bridge, wanted_nic, wanted_hda, wanted_storage, wanted_usb, wanted_isa_bridge, wanted_serial, wanted_piix3;
     unsigned int conventional_kb;
 
     report_dos_version();
@@ -615,6 +648,7 @@ static int run_report(int show_all_pci)
                 /* PCI mass-storage: IDE, RAID or SATA controller class.
                  * This does not prove that any RAID volume exists.
                  */
+                wanted_piix3 = id_vendor == 0x8086u && id_device == 0x7010u;
                 wanted_storage = cls == 0x01u &&
                       (subclass == 0x01u || subclass == 0x04u ||
                        subclass == 0x06u);
@@ -626,7 +660,7 @@ static int run_report(int show_all_pci)
                              (config_bytes[0x0eu] & 0x7fu) == 0u;
                 if (!wanted_bridge && !wanted_nic && !wanted_hda &&
                     !wanted_storage && !wanted_usb && !wanted_isa_bridge &&
-                    !wanted_serial) {
+                    !wanted_serial && !wanted_piix3) {
                     if (show_all_pci) {
                         printf("%u:%02u.%u PCI %04X:%04X class=%02X:%02X:%02X\n",
                                bus, dev, fn, id_vendor, id_device,
@@ -693,6 +727,8 @@ static int run_report(int show_all_pci)
                                "; PCI PI disagrees: investigate" : "");
                     puts("    Physical ports, devices, routing and active speeds NOT verified.");
                 }
+                if (wanted_piix3)
+                    print_piix3_ide(config_bytes, snapshot_size);
                 if (wanted_storage &&
                     whp_storage_decode_pci(config_bytes, snapshot_size,
                                            &storage_info)) {
