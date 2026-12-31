@@ -1,0 +1,80 @@
+/* Radeon HD 6410D (Sumo2, Evergreen family) 3D engine numbers.
+ *
+ * Only the values this skeleton uses, taken from the Linux 6.12 radeon driver:
+ * evergreend.h, evergreen.c (Sumo2 limits) and radeon_ucode.h.
+ *
+ * Copyright 2010 Advanced Micro Devices, Inc.
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a
+ * copy of this software and associated documentation files (the "Software"),
+ * to deal in the Software without restriction, including without limitation
+ * the rights to use, copy, modify, merge, publish, distribute, sublicense,
+ * and/or sell copies of the Software, and to permit persons to whom the
+ * Software is furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
+ * THE COPYRIGHT HOLDER(S) OR AUTHOR(S) BE LIABLE FOR ANY CLAIM, DAMAGES OR
+ * OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+ * ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+ * OTHER DEALINGS IN THE SOFTWARE.
+ */
+#ifndef WHP_R3D_REGS_H
+#define WHP_R3D_REGS_H
+
+/* Registers, as byte offsets into the register window. */
+#define R3D_CONFIG_MEMSIZE              0x5428u /* bytes on this chip */
+#define R3D_CP_DEBUG                    0xC1FCu
+#define R3D_CP_ME_CNTL                  0x86D8u
+#define R3D_CP_ME_RAM_DATA              0xC160u
+#define R3D_CP_ME_RAM_RADDR             0xC158u
+#define R3D_CP_ME_RAM_WADDR             0xC15Cu
+#define R3D_CP_PFP_UCODE_ADDR           0xC150u
+#define R3D_CP_PFP_UCODE_DATA           0xC154u
+#define R3D_CP_RB_BASE                  0xC100u
+#define R3D_CP_RB_CNTL                  0xC104u
+#define R3D_CP_RB_RPTR                  0x8700u
+#define R3D_CP_RB_RPTR_ADDR             0xC10Cu
+#define R3D_CP_RB_RPTR_ADDR_HI          0xC110u
+#define R3D_CP_RB_RPTR_WR               0xC108u
+#define R3D_CP_RB_WPTR                  0xC114u
+#define R3D_CP_RB_WPTR_DELAY            0x8704u
+#define R3D_CP_SEM_INCOMPLETE_TIMER_CNTL 0x85C8u
+#define R3D_CP_SEM_WAIT_TIMER           0x85BCu
+#define R3D_GRBM_SOFT_RESET             0x8020u
+#define R3D_GRBM_STATUS                 0x8010u
+#define R3D_HDP_MEM_COHERENCY_FLUSH     0x5480u
+#define R3D_MC_VM_FB_LOCATION           0x2024u /* 16 MB units: top, base */
+#define R3D_SCRATCH_ADDR                0x8544u
+#define R3D_SCRATCH_REG0                0x8500u
+#define R3D_SCRATCH_UMSK                0x8540u
+
+/* Register values. */
+#define R3D_CP_DEBUG_START      ((1uL << 27) | (1uL << 28))
+#define R3D_CP_HALT             ((1uL << 28) | (1uL << 26)) /* both parts */
+#define R3D_CP_RUN              0xFFuL
+#define R3D_RB_NO_UPDATE        (1uL << 27)
+#define R3D_RB_RPTR_WR_ENA      (1uL << 31)
+#define R3D_SOFT_RESET_FOR_CP   ((1uL << 0) | (1uL << 5) | (1uL << 8) | \
+                                 (1uL << 9) | (1uL << 10) | (1uL << 14))
+
+/* Command packets (PM4). A type 3 count is the body length minus one. */
+#define R3D_PACKET_PAD          0x80000000uL
+#define R3D_PACKET3(op, count)  (0xC0000000uL | ((uint32_t)(count) << 16) | \
+                                 ((uint32_t)(op) << 8))
+#define R3D_OP_ME_INITIALIZE    0x44u
+#define R3D_OP_SET_CONFIG_REG   0x68u
+#define R3D_ME_DEVICE_ID_1      (1uL << 16)
+#define R3D_CONFIG_REG_START    0x8000u
+#define R3D_CONFIG_REG_END      0xAC00u
+
+/* Sumo2 limits and firmware sizes, the latter in 32-bit words. */
+#define R3D_HW_CONTEXTS         4u
+#define R3D_ME_WORDS            1376u
+#define R3D_PFP_WORDS           1120u
+
+#endif

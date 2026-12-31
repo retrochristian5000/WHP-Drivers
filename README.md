@@ -48,6 +48,7 @@ in the linked technical documentation rather than expanding this overview.
 | Windows 95 ABI, hotfixes, installation, NDIS 3.1 | Header/ABI/INF research with provenance gates | [Windows 95 platform](documentation/readme-win95-platform.md) |
 | AMD HDA, Win95 audio, graphics, Radeon HD 6410D | Read-only observations, test scaffolds; no sound/display driver | [Audio and display](documentation/readme-audio-display.md) |
 | Common section and driver layers | Shared byte readers, EDID decoder and INF parser | [Design](documentation/design-common-and-win98se-display.md) |
+| Radeon HD 6410D hardware 3D | Engine start-up skeleton, tested on a simulated engine and against Linux; locked, draws nothing | [3D skeleton](documentation/radeon-3d.md) |
 | Realtek RTL8111E | PCI identification and NDIS miniport scaffolds; no live DMA/network path | [RTL8111E research](documentation/readme-rtl8111e.md) |
 | Windows 98 SE DirectX (games) | 2D DirectDraw built and picture-tested under Wine; no Direct3D hardware; not yet loaded by Windows | [DirectX support](documentation/directx.md) |
 | Windows 98 SE display driver (GDI) | Builds a `.DRV`/`.VXD` pair for QEMU's test card; not yet loaded by Windows; Radeon ID still disabled | [Display driver](documentation/win98se-display.md) |
@@ -61,6 +62,7 @@ in the linked technical documentation rather than expanding this overview.
 
 ```sh
 ./build test-common
+./build test-radeon-3d
 ./build test-wdm
 ./build test-win98se-display
 ./build test-usb-pci-hci

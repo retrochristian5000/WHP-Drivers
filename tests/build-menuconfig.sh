@@ -228,7 +228,7 @@ printf 'inf-check\ntest-format\ntest-le\ntest-pci95-bios-read\ntest-dos-mz\ntest
 cmp "$tmp/expected" "$WHP_TEST_LOG" >/dev/null || exit 1
 : > "$WHP_TEST_LOG"
 WHP_DRIVER_PROFILE=radeon6410d "$tmp/build.sh" test-fast
-printf 'test-format\ninf-check\ntest-common\ntest-win98se-display\n' > "$tmp/expected"
+printf 'test-format\ninf-check\ntest-common\ntest-radeon-3d\ntest-win98se-display\n' > "$tmp/expected"
 cmp "$tmp/expected" "$WHP_TEST_LOG" >/dev/null || exit 1
 : > "$WHP_TEST_LOG"
 WHP_DRIVER_PROFILE=all "$tmp/build.sh" test

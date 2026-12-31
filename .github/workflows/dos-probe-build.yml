@@ -14,6 +14,7 @@ on:
       - tools/verify_dos_mz.py
       - tools/package_dos_probe.py
       - common/**
+      - drivers/display/radeon_hd_6410d/**
       - drivers/display/win9x/**
       - patches/vmdisp9x/**
       - patches/vmhal9x/**
