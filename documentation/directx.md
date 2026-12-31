@@ -96,8 +96,12 @@ DirectDraw accepts the reported abilities, or how fast it is.
 | Software 3D with vmhal9x and Mesa9x | A Mesa9x build for this processor, and a replacement for `d3dhal_ddk.h` | Slow; no bump mapping or shaders |
 
 **Mesa9x's standard Windows 98 build needs SSSE3. The A4 processors with
-Radeon HD 6410D graphics stop at SSE3 and SSE4a.** A build without SSSE3 would
-be needed, and the HP's exact processor should be confirmed first.
+Radeon HD 6410D graphics stop at SSE3 and SSE4a.** Mesa9x also has a slower
+Windows 95 build without SSE, which would fit. Confirm the HP's exact processor
+first.
+
+OpenGL may be the cleaner first route to hardware 3D: its driver header is MIT
+licensed. See [OpenGL support](opengl.md).
 
 Before 3D, the screen refresh wait is the better next job: 2D games need it
 too, and it can use the VESA BIOS or the standard VGA status port.

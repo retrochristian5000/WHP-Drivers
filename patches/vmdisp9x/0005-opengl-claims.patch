@@ -1,0 +1,56 @@
+--- a/control.c
++++ b/control.c
+@@ -91,6 +91,9 @@
+ 
+ #define OPENGL_ICD_SIZE sizeof(opengl_icd_t)
+ 
++/* WHP: this package has no OpenGL driver, so it names none and Windows uses its
++ * own software OpenGL. Define WHP_OPENGL_DRIVER once a driver is packaged. */
++#ifdef WHP_OPENGL_DRIVER
+ /* software OpenGL (Mesa3D softpipe/llvmpipe) */
+ const static opengl_icd_t software_icd = {
+   0x2,
+@@ -118,6 +121,7 @@
+   0x1,
+   "VIRGL"
+ };
++#endif
+ 
+ /* VIDEOPARAMETERS */
+ static VIDEOPARAMETERS_t tvsetup = {
+@@ -198,7 +202,9 @@
+       function_code =  *((LPWORD)lpInput);
+       switch(function_code)
+       {
++#ifdef WHP_OPENGL_DRIVER
+         case OPENGL_GETINFO:
++#endif
+         case OP_FBHDA_SETUP:
+         case MOUSETRAILS:
+         case VIDEOPARAMETERS:
+@@ -212,12 +218,17 @@
+           rc = 1;
+           break;
+         default:
++          rc = 0; /* WHP: 0 is "not implemented"; below 0 is an error */
+           dbg_printf("Control: function check for unknown: %x\n", function_code);
+           break;
+       }
+       break;
+     } /* QUERYESCSUPPORT */
+     case OPENGL_GETINFO: /* input: NULL, output: opengl_icd_t */
++#ifndef WHP_OPENGL_DRIVER
++      rc = 0;
++      break;
++#else
+     {
+       if((hda->flags & FB_ACCEL_VMSVGA3D) && ((hda->flags & FB_FORCE_SOFTWARE) == 0))
+       {
+@@ -244,6 +255,7 @@
+       }
+       break;
+     } /* OPENGL_GETINFO */
++#endif
+     case DCICOMMAND: /* input ptr DCICMD */
+     {
+       DCICMD_t __far *lpDCICMD = lpInput;

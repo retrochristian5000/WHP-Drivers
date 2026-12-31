@@ -22,6 +22,7 @@ on:
       - third_party/vmdisp9x
       - third_party/vmhal9x
       - tests/win9x-ddraw-*.c
+      - tests/win9x-driver-escapes.c
       - tools/verify_win9x_dll.py
       - tools/verify_win9x_drv.py
       - drivers/bus/pci95/**

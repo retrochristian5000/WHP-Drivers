@@ -393,6 +393,22 @@ test_win9x_vesa_blit() {
         die "display pixel copier regression failed"
 }
 
+# Run the driver's own patched Control() on the host: what does it promise?
+test_win9x_driver_escapes() {
+    escape_dir="$out_dir/escape-test"
+    mkdir -p "$escape_dir"
+    for header in 3d_accel ddrawi dibeng drvlib gdidefs minidrv version winhack; do
+        : > "$escape_dir/$header.h" # stand-ins; the test supplies the types
+    done
+    tr -d '\r' < "$1/ddk/tvout.h" > "$escape_dir/tvout.h"
+    cp "$1/control.c" "$root/tests/win9x-driver-escapes.c" "$escape_dir/"
+    cc -std=gnu11 -w -I"$escape_dir" "$escape_dir/win9x-driver-escapes.c" \
+        -o "$escape_dir/win9x-driver-escapes" ||
+        die "display driver escape test compilation failed"
+    "$escape_dir/win9x-driver-escapes" ||
+        die "display driver escape regression failed"
+}
+
 # Succeed only if third_party/<name> is clean and at its pinned revision.
 pinned_source() {
     source_dir="$root/third_party/$1"
@@ -534,12 +550,13 @@ build_win98se_display() {
     cp -R "$vmdisp_source/." "$out_dir/work/"
     rm -rf "$out_dir/work/.git" "$out_dir/work/fixlink/.git"
     # Patches use LF line endings; give the files they touch the same.
-    for name in boxvint.h dddrv.c vmdahal.h vxd_vesa.c vxd_wram.c; do
+    for name in boxvint.h control.c dddrv.c vmdahal.h vxd_vesa.c vxd_wram.c; do
         tr -d '\r' < "$vmdisp_source/$name" > "$out_dir/work/$name"
     done
     cp "$root/drivers/display/win9x/vesa_rules.h" "$out_dir/work/"
     apply_patches vmdisp9x "$out_dir/work"
     test_win9x_vesa_blit "$out_dir/work"
+    test_win9x_driver_escapes "$out_dir/work"
     # The 3D skeleton must fit the VxD compiler. It is not linked into anything.
     for unit in pci_id r3d_ring r3d_start r3d_chip; do
         INCLUDE="$watcom_root/h" "$watcom_bin_dir/wcc386" -q -wx -we -zq -s -zls \
@@ -567,6 +584,9 @@ build_win98se_display() {
     }
     python3 "$root/tools/verify_win9x_drv.py" "$out_dir/work/vesamini.drv" ||
         die "display driver rejected"
+    if LC_ALL=C grep -aEq 'QEMUFX|VMWSVGA|VIRGL' "$out_dir/work/vesamini.drv"; then
+        die "display driver names an OpenGL driver that is not packaged"
+    fi
     python3 "$root/tools/verify_vxd.py" --dynamic "$out_dir/work/vesamini.vxd" ||
         die "display VxD rejected"
     cp "$out_dir/work/vesamini.drv" "$out_dir/work/vesamini.vxd" "$out_dir/"

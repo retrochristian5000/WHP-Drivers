@@ -137,8 +137,11 @@ In the order the work has to happen:
    and check its pixels with the processor.
 3. **Memory manager** for textures and depth buffers, then page tables.
 4. **Shader generator.** Evergreen draws with shader programs, so the fixed
-   functions of Direct3D 3 to 8 must be turned into shaders.
-5. **Direct3D link.** Connect it to the DirectDraw half. vmhal9x's 3D code
+   functions of OpenGL 1.1 and Direct3D 3 to 8 must be turned into shaders. One
+   generator can serve both.
+5. **OpenGL link.** A Windows OpenGL driver file on top of step 4. Its header is
+   MIT licensed; see [OpenGL support](opengl.md).
+6. **Direct3D link.** Connect it to the DirectDraw half. vmhal9x's 3D code
    needs a Microsoft-copyrighted header, so this needs its own definitions; see
    [DirectX support](directx.md).
 
