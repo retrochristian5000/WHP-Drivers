@@ -16,6 +16,8 @@ PATH = Path(__file__).resolve().parents[1] / "packaging/win98se/WHPDISP.INF"
 TEST_CARD = "PCI\\VEN_1234&DEV_1111"
 LISTS = ("whpdisp.files", "whpdisp.oldreg", "whpdisp.reg", "whpdisp.modes",
          "whpdisp.vesa")
+# The driver names vmhal9x.dll to DirectDraw, so it must never ship without it.
+FILES = ["vesamini.drv", "vesamini.vxd", "vmdisp9x.dll", "vmhal9x.dll"]
 EXPECTED = {
     "version": {
         "signature": '"$CHICAGO$"',
@@ -26,7 +28,7 @@ EXPECTED = {
     },
     "destinationdirs": {"defaultdestdir": "11"},
     "sourcedisksnames": {"1": "%Disk%,,0"},
-    "sourcedisksfiles": {"vesamini.drv": "1", "vesamini.vxd": "1"},
+    "sourcedisksfiles": {name: "1" for name in FILES},
     "manufacturer": {"%whp%": "WHP.Display"},
     "whp.display": {"%qemuvga%": "WHPDISP," + TEST_CARD},
     "whpdisp": {
@@ -34,7 +36,7 @@ EXPECTED = {
         "delreg": "WHPDISP.OldReg",
         "addreg": "WHPDISP.Reg,WHPDISP.Modes,WHPDISP.Vesa",
     },
-    "whpdisp.files": ["vesamini.drv", "vesamini.vxd"],
+    "whpdisp.files": FILES,
     "whpdisp.oldreg": ["HKR,,Ver", "HKR,,DevLoader", "HKR,DEFAULT",
                        "HKR,MODES", "HKR,CURRENT"],
     "whpdisp.reg": [
@@ -78,7 +80,9 @@ def validate(text: str) -> None:
     if 'HKR,"MODES\\16\\640,480"' not in modes:
         raise InfError("the default mode is not listed")
     notes = "\n".join(comments)
-    for phrase in ("TEST ONLY", "MIT License", "NOT enabled matches",
+    for phrase in ("TEST ONLY", "MIT License, see VMDISP9X.TXT",
+                   "MIT License, see VMHAL9X.TXT",
+                   "no Direct3D hardware", "NOT enabled matches",
                    "Standard Display Adapter (VGA)"):
         if phrase not in notes:
             raise InfError(f"missing notice: {phrase}")

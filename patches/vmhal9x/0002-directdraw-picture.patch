@@ -1,0 +1,249 @@
+--- a/blt32.c
++++ b/blt32.c
+@@ -39,6 +39,54 @@
+ 
+ #include "nocrt.h"
+ 
++/* WHP: work this routine draws. DirectDraw does the rest itself when told
++ * the blit was not handled. */
++#define WHP_MIRROR (DDBLTFX_MIRRORLEFTRIGHT | DDBLTFX_MIRRORUPDOWN)
++#define WHP_FX_OK (WHP_MIRROR | DDBLTFX_ARITHSTRETCHY | DDBLTFX_NOTEARING)
++
++/* WHP: plain copy that is also right when both areas overlap (scrolling). */
++static void copy_rows(void *src, void *dst, DWORD bpp, const RECTL *from,
++	const RECTL *to, DWORD width, DWORD height, DWORD spitch, DWORD dpitch)
++{
++	DWORD pixel = (bpp + 7) / 8;
++	DWORD size = width * pixel;
++	DWORD y, i;
++	uint8_t *ps = (uint8_t*)src + from->top * spitch + from->left * pixel;
++	uint8_t *pd = (uint8_t*)dst + to->top * dpitch + to->left * pixel;
++	
++	if(pd <= ps || pd >= ps + spitch * height)
++	{
++		for(y = 0; y < height; y++, ps += spitch, pd += dpitch)
++		{
++			if(pd < ps && pd + size > ps)
++			{
++				for(i = 0; i < size; i++) pd[i] = ps[i];
++			}
++			else if(pd != ps)
++			{
++				memcpy(pd, ps, size);
++			}
++		}
++		return;
++	}
++	
++	ps += spitch * height;
++	pd += dpitch * height;
++	for(y = 0; y < height; y++)
++	{
++		ps -= spitch;
++		pd -= dpitch;
++		if(pd < ps + size && pd + size > ps)
++		{
++			for(i = size; i > 0; i--) pd[i-1] = ps[i-1];
++		}
++		else
++		{
++			memcpy(pd, ps, size);
++		}
++	}
++}
++
+ /*
+  * Blt32
+  *
+@@ -85,6 +133,16 @@
+ 		return DDHAL_DRIVER_NOTHANDLED;
+ 	}
+ 
++	/* WHP: refuse what is not implemented instead of drawing something else */
++	if((dwFlags & (DDBLT_KEYDEST | DDBLT_KEYDESTOVERRIDE | DDBLT_ROTATIONANGLE)) ||
++		((dwFlags & DDBLT_KEYSRC) && !(dwFlags & DDBLT_KEYSRCOVERRIDE)) ||
++		((dwFlags & DDBLT_KEYSRCOVERRIDE) && (dwFlags & DDBLT_ROP) &&
++			pbd->bltFX.dwROP != SRCCOPY) ||
++		((dwFlags & DDBLT_DDFX) && (pbd->bltFX.dwDDFX & ~WHP_FX_OK)))
++	{
++		return DDHAL_DRIVER_NOTHANDLED;
++	}
++
+ 	isInFront = IsInFront(ddhal, (void*)dst->fpVidMem);
+ 
+ 	/* remove cursor before blit */
+@@ -134,6 +192,7 @@
+ 	if(dwFlags & DDBLT_ROP)
+ 	{
+ 		uint8_t rop3_code = (pbd->bltFX.dwROP >> 16) & 0xFF;
++		DWORD mirror = (dwFlags & DDBLT_DDFX) ? pbd->bltFX.dwDDFX & WHP_MIRROR : 0; /* WHP */
+ 		
+ 		srcx = pbd->lpDDSrcSurface;   
+ 		src = srcx->lpGbl;
+@@ -146,6 +205,20 @@
+ 		
+ 		dwColorKey  = pbd->bltFX.ddckSrcColorkey.dwColorSpaceLowValue;
+ 		
++		/* WHP: only a plain copy is right when source and target overlap */
++		if(src->fpVidMem == dst->fpVidMem &&
++			pbd->rSrc.left < pbd->rDest.right && pbd->rDest.left < pbd->rSrc.right &&
++			pbd->rSrc.top < pbd->rDest.bottom && pbd->rDest.top < pbd->rSrc.bottom &&
++			(rop3_code != (SRCCOPY >> 16) || (dwFlags & DDBLT_KEYSRCOVERRIDE) ||
++				mirror || dwDstWidth != dwSrcWidth || dwDstHeight != dwSrcHeight))
++		{
++			if(isInFront)
++			{
++				FBHDA_access_end(0);
++			}
++			return DDHAL_DRIVER_NOTHANDLED;
++		}
++		
+ 		if(IsInFront(ddhal, (void*)src->fpVidMem) && !isInFront)
+ 		{
+ 			FBHDA_access_begin(0);
+@@ -161,14 +234,15 @@
+ #endif
+ 
+ 		/* check if need stretch */
+-		if(dwDstWidth != dwSrcWidth ||
++		if(mirror ||
++			dwDstWidth != dwSrcWidth ||
+ 			dwDstHeight != dwSrcHeight ||
+ 			dwSrcWidth < 0 ||
+ 			dwDstHeight < 0)
+ 		{
+ 			stretchBltRect srect;
+-			srect.mirrorx = 0;
+-			srect.mirrory = 0;
++			srect.mirrorx = (mirror & DDBLTFX_MIRRORLEFTRIGHT) ? 1 : 0;
++			srect.mirrory = (mirror & DDBLTFX_MIRRORUPDOWN) ? 1 : 0;
+ 			srect.srx = pbd->rSrc.left;
+ 			srect.sry = pbd->rSrc.top;
+ 
+@@ -223,8 +297,8 @@
+ 			srect.sh = srect.dh = ddhal->pFBHDA32->height;
+ 			*/
+ 			srect.sw = src->wWidth;
+-			srect.dw = src->wHeight;
+-			srect.sh = dst->wWidth;
++			srect.sh = src->wHeight; /* WHP: these two were swapped */
++			srect.dw = dst->wWidth;
+ 			srect.dh = dst->wHeight;
+ 			
+ 			if (rop3_code == (SRCCOPY >> 16) && (dwFlags & DDBLT_KEYSRCOVERRIDE))
+@@ -262,13 +336,18 @@
+ 				spitch == dpitch &&
+ 				pbd->rSrc.left == 0 && pbd->rSrc.top  == 0 &&
+ 				pbd->rDest.left == 0 && pbd->rDest.top  == 0 &&
+-				pbd->rSrc.right == dwSrcWidth &&
+-				pbd->rSrc.bottom == dwSrcHeight
++				pbd->rSrc.right == src->wWidth && /* WHP: whole rows only */
++				pbd->rDest.right == dst->wWidth
+ 			)
+ 			{
+ 				TRACE("Blt: full surface copy");
+ 				fill_memcpy((void*)dst->fpVidMem, (void*)src->fpVidMem, spitch*dwSrcHeight);
+ 			}
++			else if(rop3_code == (SRCCOPY >> 16))
++			{
++				copy_rows((void*)src->fpVidMem, (void*)dst->fpVidMem, ddhal->pFBHDA32->bpp,
++					&pbd->rSrc, &pbd->rDest, dwSrcWidth, dwSrcHeight, spitch, dpitch);
++			}
+ 			else
+ 			{
+ 				TRACE("Blt: rop3 (%02X) from %08X %dx%d (pitch: %d) -> %08X %dx%d (pitch: %d)", 
+@@ -306,8 +385,8 @@
+ 		TRACE("Blt: rop3 (F0) %08X %dx%d", dwFillColor, dwDstWidth, dwDstHeight);
+ 
+ 		if(pbd->rDest.left == 0 && pbd->rDest.top  == 0 &&
+-				pbd->rDest.right == dwDstWidth &&
+-				pbd->rDest.bottom == dwDstHeight)
++				pbd->rDest.right == dst->wWidth && /* WHP: whole rows only */
++				bpp != 24) /* fill() repeats 32-bit words */
+ 		{
+ 			// we don't need read GL FB here - it'll be overwritten
+ 			fill((void*)dst->fpVidMem, dst->lPitch*dwDstHeight, bpp, dwFillColor);
+--- a/ddraw.c
++++ b/ddraw.c
+@@ -515,7 +515,12 @@
+ 	void *flat = (void*)pld->lpDDSurface->lpGbl->fpVidMem;
+ 	if(flat)
+ 	{
+-		FBHDA_access_end(0);
++		/* WHP: Lock32 begins access only for the surface on the screen */
++		VMDAHAL_t *ddhal = GetHAL(pld->lpDD);
++		if(ddhal && IsInFront(ddhal, flat))
++		{
++			FBHDA_access_end(0);
++		}
+ 	
+ 		FBHDA_DD_surface_modify(flat);
+ 	}
+--- a/stretchblttf.h
++++ b/stretchblttf.h
+@@ -49,7 +49,7 @@
+ 	
+ 	// absolute coordinates in source
+ 	px += rect->srx;
+-	px += rect->sry;
++	py += rect->sry; /* WHP: was added to px */
+ 	
+ 	// check bounds
+ 	if(px >= rect->sw) px = rect->sw - 1;
+@@ -71,7 +71,7 @@
+ 	
+ 	// absolute coordinates in source
+ 	px += rect->srx;
+-	px += rect->sry;
++	py += rect->sry; /* WHP: was added to px */
+ 	
+ 	// check bounds
+ 	if(px >= rect->sw) px = rect->sw - 1;
+@@ -93,7 +93,7 @@
+ 	
+ 	// absolute coordinates in source
+ 	px += rect->srx;
+-	px += rect->sry;
++	py += rect->sry; /* WHP: was added to px */
+ 	
+ 	// check bounds
+ 	if(px >= rect->sw) px = rect->sw - 1;
+@@ -115,7 +115,7 @@
+ 	
+ 	// absolute coordinates in source
+ 	px += rect->srx;
+-	px += rect->sry;
++	py += rect->sry; /* WHP: was added to px */
+ 	
+ 	// check bounds
+ 	if(px >= rect->sw) px = rect->sw - 1;
+--- a/transblt.c
++++ b/transblt.c
+@@ -41,7 +41,8 @@
+ 		uint32_t *ds = (uint32_t*)(pdst + dpitch*y);
+ 		for(x = 0; x < w; x++)
+ 		{
+-			if(*ps != transparent)
++			/* WHP: the top byte is unused in 32-bit modes */
++			if(((*ps ^ transparent) & 0x00FFFFFFUL) != 0)
+ 			{
+ 				*ds = *ps;
+ 			}
+@@ -110,7 +111,7 @@
+ 		uint8_t *ds = pdst + dpitch*y;
+ 		for(x = 0; x < w; x++)
+ 		{
+-			uint32_t test = (*ps) | ((*ps) << 8) | ((*ps) << 16);
++			uint32_t test = ps[0] | (ps[1] << 8) | (ps[2] << 16); /* WHP: was ps[0] three times */
+ 			if(test != transparent)
+ 			{
+ 				*ds = *ps; ps++; ds++;
+@@ -137,7 +138,7 @@
+ 		for(x = 0; x < rect->drw; x++)
+ 		{
+ 			const uint32_t px = stretch_32(src, x, y, rect);
+-			if(px != transparent)
++			if(((px ^ transparent) & 0x00FFFFFFUL) != 0) /* WHP */
+ 			{
+ 				*ds = px;
+ 			}

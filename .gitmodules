@@ -12,3 +12,6 @@
 [submodule "third_party/vmdisp9x"]
 	path = third_party/vmdisp9x
 	url = https://github.com/JHRobotics/vmdisp9x.git
+[submodule "third_party/vmhal9x"]
+	path = third_party/vmhal9x
+	url = https://github.com/JHRobotics/vmhal9x.git

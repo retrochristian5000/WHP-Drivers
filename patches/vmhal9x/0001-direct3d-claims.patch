@@ -1,0 +1,92 @@
+--- a/ddraw.c
++++ b/ddraw.c
+@@ -29,7 +29,7 @@
+ #include <stdint.h>
+ #include "ddrawi_ddk.h"
+ 
+-#ifdef D3DHAL
++#if defined(D3DHAL) && !defined(WHP_2D_ONLY)
+ #include "d3dhal_ddk.h"
+ #endif
+ 
+@@ -83,12 +83,16 @@
+ 	
+ 	LPDDSURFACEDESC lpDDSurfaceDesc = pccsd->lpDDSurfaceDesc;
+ 
++#ifndef WHP_2D_ONLY /* WHP: 2D surfaces share the screen format */
+ 	if((lpDDSurfaceDesc->ddsCaps.dwCaps & 
+ 		(DDSCAPS_TEXTURE | DDSCAPS_EXECUTEBUFFER | DDSCAPS_ZBUFFER /*| DDSCAPS_OVERLAY*/)) != 0)
+ 	{
+ 		pccsd->ddRVal = DD_OK;
+ 		return DDHAL_DRIVER_HANDLED;
+ 	}
++#else
++	(void)lpDDSurfaceDesc;
++#endif
+ 
+ 	WARN("Cannot create surface: 0x%X", lpDDSurfaceDesc->ddsCaps.dwCaps);
+ 
+@@ -102,6 +106,7 @@
+ {
+ 	if(gbl)
+ 	{
++#ifndef WHP_2D_ONLY /* WHP: CanCreateSurface32 refuses these */
+ 		if(gbl->ddpfSurface.dwFlags & DDPF_FOURCC)
+ 		{
+ 			DWORD blksize = 0;
+@@ -178,6 +183,7 @@
+ 			}
+ 			return dx * dy *  blksize;
+ 		}
++#endif
+ 		
+ 		if(outPitch)
+ 		{
+--- a/vmhal9x.c
++++ b/vmhal9x.c
+@@ -294,7 +294,8 @@
+ 	*/
+ 
+ 
+-#ifdef D3DHAL
++/* WHP: with no 3D library packaged, never report Direct3D hardware */
++#if defined(D3DHAL) && !defined(WHP_2D_ONLY)
+ 	/* do cleanup */
+ 	//Mesa3DCalibrate(TRUE);
+ 	//Mesa3DCleanProc();
+@@ -310,7 +311,7 @@
+ 	
+ 	if(vmhal_setup_str("hal", "ddi", FALSE) != NULL)
+ 	{
+-		ddi = vmhal_setup_dw("hal", "ddi") ? TRUE : FALSE; 
++		ddi = vmhal_setup_dw("hal", "ddi"); /* WHP: a level, not yes or no */
+ 	}
+ 
+ 	if(!only2d && ddi >= 3)
+@@ -331,14 +332,14 @@
+ 			&globalHal->d3dhal_flags);
+ 	}
+ 	else
+-#else
++#endif /* WHP: the block below is the "else" in both builds */
+ 	{
++		globalHal->cb32.flags = DDHALINFO_ISPRIMARYDISPLAY; /* WHP: as with 3D */
+ 		globalHal->d3dhal_global = 0;
+ 		globalHal->d3dhal_callbacks = 0;
+ 		memset(&globalHal->d3dhal_exebuffcallbacks, 0, sizeof(DDHAL_DDEXEBUFCALLBACKS));
+ 		memset(&globalHal->d3dhal_flags, 0, sizeof(VMDAHAL_D3DCAPS_t));
+ 	}
+-#endif
+ 
+ 	globalHal->invalid = FALSE;
+ 	
+@@ -405,7 +406,9 @@
+ 
+ 			if(tmp == 0)         // Last process?
+ 			{
++#ifndef WHP_2D_ONLY
+ 				UninstallWineHook();
++#endif
+ 				hal_memory_destroy();
+ 				TRACE("--- vmhal9x destroyed ---");
+ 			}

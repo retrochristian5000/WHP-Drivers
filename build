@@ -133,6 +133,7 @@ smoke_vxd() {
 watcom_src="$root/toolchains/openwatcom"
 watcom_root=${WHP_WATCOM_ROOT:-"$watcom_src/rel"}
 watcom_bin_dir=${WHP_WATCOM_BIN_DIR:-}
+mingw=${WHP_MINGW_PREFIX:-i686-w64-mingw32-} # 32-bit Windows compiler
 
 check_watcom_source() {
     need git
@@ -392,6 +393,127 @@ test_win9x_vesa_blit() {
         die "display pixel copier regression failed"
 }
 
+# Succeed only if third_party/<name> is clean and at its pinned revision.
+pinned_source() {
+    source_dir="$root/third_party/$1"
+    [ -f "$source_dir/$2" ] ||
+        die "missing $1: git submodule update --init --recursive third_party/$1"
+    pinned=$(git -C "$root" rev-parse "HEAD:third_party/$1" 2>/dev/null) ||
+        die "cannot read pinned $1 revision"
+    actual=$(git -C "$source_dir" rev-parse HEAD 2>/dev/null) ||
+        die "cannot read $1 checkout revision"
+    [ "$pinned" = "$actual" ] ||
+        die "$1 checkout differs from pinned revision ($actual != $pinned)"
+    [ -z "$(git -C "$source_dir" status --porcelain)" ] ||
+        die "$1 checkout has local changes"
+}
+
+# Apply patches/<name>/*.patch exactly, inside a work copy.
+apply_patches() {
+    for change in "$root/patches/$1"/*.patch; do
+        [ -f "$change" ] || die "$1 patches are missing"
+        (cd "$2" && patch -p1 -N -F 0 < "$change") \
+            >> "$out_dir/patch.log" 2>&1 ||
+            die "patch no longer applies exactly: ${change##*/} (see $out_dir/patch.log)"
+    done
+}
+
+# Build the 32-bit half of DirectDraw from pinned vmhal9x with MinGW.
+# 2D only: no Direct3D code, no Wine hooks, and no Microsoft DDK header.
+build_win9x_ddraw() {
+    need "${mingw}gcc"
+    need cc
+    need patch
+    need python3
+    pinned_source vmhal9x vmhal9x.c
+    hal="$out_dir/vmhal9x-work"
+    mkdir -p "$hal"
+    cp -R "$source_dir/." "$hal/"
+    rm -rf "$hal/.git" "$hal/fixlink/.git" "$hal/nocrt/.git" "$hal/regex/.git"
+    rm -f "$hal/d3dhal_ddk.h" # Microsoft's; the 2D build must not need it
+    for name in blt32.c ddraw.c stretchblttf.h transblt.c vmhal9x.c; do
+        tr -d '\r' < "$source_dir/$name" > "$hal/$name"
+    done
+    apply_patches vmhal9x "$hal"
+    runtime="nocrt/nocrt nocrt/nocrt_math nocrt/nocrt_math_calc
+        nocrt/nocrt_file_win nocrt/nocrt_mem_win nocrt/nocrt_dll"
+    for unit in $runtime 3d_accel blt32 ddraw debug fill flip32 memory rop3 \
+                transblt vmhal9x vmdisp9x fbhda vmsetup regex/re; do
+        # Pentium II is the oldest processor the driver picks this DLL for.
+        "${mingw}gcc" -std=gnu99 -Wall -Werror=implicit-function-declaration \
+            -ffreestanding -nostdlib -O2 -fomit-frame-pointer \
+            -march=pentium2 -mtune=core2 -DNDEBUG -DD3DHAL -DWHP_2D_ONLY \
+            -DNOCRT -DNOCRT_FILE -DNOCRT_FLOAT -DNOCRT_MEM -DNOCRT_CALC \
+            -DVMHAL9X_BUILD=0 -I"$hal/nocrt" -I"$hal/regex" \
+            -c "$hal/$unit.c" -o "$hal/${unit##*/}.o" 2>> "$out_dir/build.log" || {
+            tail -n 20 "$out_dir/build.log" >&2
+            die "DirectDraw half compilation failed: $unit.c"
+        }
+    done
+    # Win9x shares vmhal9x.dll between programs, so it lives above 2 GB.
+    (
+        cd "$hal"
+        link="-shared -static -nostdlib -nodefaultlibs -Wl,--exclude-all-symbols"
+        link="$link -Wl,--disable-dynamicbase,--disable-nxcompat,--strip-all"
+        link="$link -Wl,--no-insert-timestamp,--subsystem,windows"
+        runtime="nocrt.o nocrt_math.o nocrt_math_calc.o nocrt_file_win.o
+            nocrt_mem_win.o nocrt_dll.o"
+        libs="-luser32 -lkernel32 -lgcc -lgdi32 -ladvapi32"
+        # The lists below are split into words on purpose.
+        # shellcheck disable=SC2086
+        "${mingw}gcc" $link -Wl,--image-base,0xB00B0000 -o vmhal9x.dll \
+            $runtime 3d_accel.o blt32.o ddraw.o debug.o fill.o flip32.o \
+            memory.o rop3.o transblt.o vmhal9x.o \
+            "$root/drivers/display/win9x/vmhal9x-2d.def" $libs &&
+        "${mingw}gcc" $link -Wl,--image-base,0x32500000 -o vmdisp9x.dll \
+            $runtime vmdisp9x.o fbhda.o vmsetup.o re.o vmdisp9x.def $libs &&
+        cc -std=gnu99 -Dstricmp=strcasecmp fixlink/fixlink.c -o fixlink.bin &&
+        ./fixlink.bin -shared vmhal9x.dll
+    ) >> "$out_dir/build.log" 2>&1 || {
+        tail -n 20 "$out_dir/build.log" >&2
+        die "DirectDraw half link failed"
+    }
+    python3 "$root/tools/verify_win9x_dll.py" "$hal/vmhal9x.dll" \
+        "$hal/vmdisp9x.dll" || die "DirectDraw half rejected"
+    if "${mingw}objdump" -d "$hal/vmhal9x.dll" "$hal/vmdisp9x.dll" |
+        grep -q '%xmm'; then
+        die "DirectDraw half uses SSE registers"
+    fi
+    # The numbers the 16-bit compiler must agree with.
+    "${mingw}gcc" -std=gnu99 -O1 -S -I"$hal" -o - \
+        "$root/tests/win9x-ddraw-layout.c" |
+        awk '$1 == "WHP_LAYOUT" { print "#define WHP_LAYOUT_" $2 " " $3 "UL" }' \
+        > "$out_dir/whp_layout.h"
+    [ -s "$out_dir/whp_layout.h" ] || die "shared layout numbers are missing"
+    cp "$hal/vmhal9x.dll" "$hal/vmdisp9x.dll" "$out_dir/"
+    awk '{ sub(/\r$/, ""); printf "%s\r\n", $0 }' "$source_dir/LICENSE" \
+        > "$out_dir/VMHAL9X.TXT" || die "vmhal9x license copy failed"
+}
+
+# Opt-in: run the built DLL under Wine against a pixel-by-pixel reference.
+test_win9x_ddraw() {
+    need "${mingw}gcc"
+    need wine
+    out_dir="$root/.build/win98se-display"
+    [ -f "$out_dir/vmhal9x.dll" ] ||
+        die "build the driver first: ./build win98se-display-build"
+    run_dir="$out_dir/ddraw-test"
+    rm -rf "$run_dir"
+    mkdir -p "$run_dir"
+    "${mingw}gcc" -shared -O1 -Wall -Wextra -Werror -static-libgcc \
+        "$root/tests/win9x-ddraw-stub.c" -o "$run_dir/vmdisp9x.dll" &&
+        "${mingw}gcc" -std=gnu99 -O1 -Wall -Wextra -Werror -static-libgcc \
+            -I"$out_dir/vmhal9x-work" "$root/tests/win9x-ddraw-hal.c" \
+            -o "$run_dir/ddraw-test.exe" ||
+        die "DirectDraw test compilation failed"
+    cp "$out_dir/vmhal9x.dll" "$run_dir/"
+    (
+        cd "$run_dir"
+        WINEPREFIX="$run_dir/wine" WINEDEBUG=-all WINEDLLOVERRIDES=mscoree,mshtml= \
+            wine ddraw-test.exe
+    ) || die "DirectDraw picture regression failed"
+}
+
 # Build the GDI display driver pair from pinned VMDisp9x with OpenWatcom.
 # Its makefile writes beside its sources, so work on a copy.
 build_win98se_display() {
@@ -399,18 +521,8 @@ build_win98se_display() {
     test_win98se_display
     need cc
     need patch
-    source_dir="$root/third_party/vmdisp9x"
-    if [ ! -f "$source_dir/makefile" ] || [ ! -f "$source_dir/fixlink/fixlink.c" ]; then
-        die "missing VMDisp9x: git submodule update --init --recursive third_party/vmdisp9x"
-    fi
-    pinned=$(git -C "$root" rev-parse HEAD:third_party/vmdisp9x 2>/dev/null) ||
-        die "cannot read pinned VMDisp9x revision"
-    actual=$(git -C "$source_dir" rev-parse HEAD 2>/dev/null) ||
-        die "cannot read VMDisp9x checkout revision"
-    [ "$pinned" = "$actual" ] ||
-        die "VMDisp9x checkout differs from pinned revision ($actual != $pinned)"
-    [ -z "$(git -C "$source_dir" status --porcelain)" ] ||
-        die "VMDisp9x checkout has local changes"
+    pinned_source vmdisp9x makefile
+    vmdisp_source=$source_dir
     [ -x "$watcom_bin_dir/wmake" ] || die "OpenWatcom wmake missing"
     [ -f "$watcom_root/lib286/win/clibs.lib" ] ||
         die "OpenWatcom Win16 library missing: lib286/win/clibs.lib"
@@ -419,29 +531,29 @@ build_win98se_display() {
         die "display output path must not be a symlink"
     rm -rf "$out_dir"
     mkdir -p "$out_dir/work"
-    cp -R "$source_dir/." "$out_dir/work/"
+    cp -R "$vmdisp_source/." "$out_dir/work/"
     rm -rf "$out_dir/work/.git" "$out_dir/work/fixlink/.git"
     # Patches use LF line endings; give the files they touch the same.
-    for name in boxvint.h vxd_vesa.c vxd_wram.c; do
-        tr -d '\r' < "$source_dir/$name" > "$out_dir/work/$name"
+    for name in boxvint.h dddrv.c vmdahal.h vxd_vesa.c vxd_wram.c; do
+        tr -d '\r' < "$vmdisp_source/$name" > "$out_dir/work/$name"
     done
     cp "$root/drivers/display/win9x/vesa_rules.h" "$out_dir/work/"
-    for change in "$root"/patches/vmdisp9x/*.patch; do
-        [ -f "$change" ] || die "VMDisp9x patches are missing"
-        (cd "$out_dir/work" && patch -p1 -N -F 0 < "$change") \
-            >> "$out_dir/patch.log" 2>&1 ||
-            die "patch no longer applies exactly: ${change##*/} (see $out_dir/patch.log)"
-    done
+    apply_patches vmdisp9x "$out_dir/work"
     test_win9x_vesa_blit "$out_dir/work"
+    build_win9x_ddraw
+    cp "$out_dir/whp_layout.h" "$root/tests/win9x-ddraw-layout.c" "$out_dir/work/"
     (
         cd "$out_dir/work"
         export WATCOM="$watcom_root"
         export INCLUDE="$watcom_root/h:$watcom_root/h/win"
         PATH="$watcom_bin_dir:$PATH"
         export PATH
-        cc fixlink/fixlink.c -o fixlink.bin &&
+        # Same switches as VMDisp9x's own dddrv.c. No object is kept.
+        wcc -q -wx -s -zu -zls -wcd=303 -6 -fp6 -zW -I"$WATCOM/h/win" -Iddk \
+            -Ivmware -I"$WATCOM/h" -fo=layout.obj win9x-ddraw-layout.c &&
+            cc fixlink/fixlink.c -o fixlink.bin &&
             wmake -h vesamini.drv vesamini.vxd
-    ) > "$out_dir/build.log" 2>&1 || {
+    ) >> "$out_dir/build.log" 2>&1 || {
         tail -n 20 "$out_dir/build.log" >&2
         die "Win98 SE display driver build failed"
     }
@@ -453,7 +565,7 @@ build_win98se_display() {
     # Windows text files use CR/LF line endings.
     awk '{ printf "%s\r\n", $0 }' "$root/packaging/win98se/WHPDISP.INF" \
         > "$out_dir/WHPDISP.INF" || die "display INF copy failed"
-    awk '{ printf "%s\r\n", $0 }' "$source_dir/LICENSE" \
+    awk '{ printf "%s\r\n", $0 }' "$vmdisp_source/LICENSE" \
         > "$out_dir/VMDISP9X.TXT" || die "VMDisp9x license copy failed"
     printf '%s\n' "WHP-Drivers: Win98 SE display driver built in $out_dir (test only; NOT loaded by Windows)"
 }
@@ -1557,6 +1669,7 @@ case "${1:-}" in
     test-wdm-emulated) test_wdm_emulated ;;
     test-win98se-display) test_win98se_display ;;
     win98se-display-build) build_win98se_display ;;
+    test-win9x-ddraw) test_win9x_ddraw ;;
     smoke-hda) smoke_hda ;;
     test-hda-probe) test_hda_probe ;;
     test-hda-water) test_hda_water_header ;;
@@ -1599,5 +1712,5 @@ case "${1:-}" in
         cd "$root"
         exec python3 -m unittest discover -s tests -p 'test_vxd_format.py'
         ;;
-    *) printf 'Usage: %s {bootstrap|bootstrap-watcom|display-win16-check|display-ddk-check|audio-win16-check|audio-ddk-check|llvm-ndis31-abi-check|llvm-ndis31-core-audit|test-ndis31-llvm|ndis31-ddk-check|ndis31-adapter-check|test-ndis31-adapter|ndis31-ddk-inventory|ndis31-link-inventory|ndis31-link-audit|test-ndis31-libs|test-ndis31-audit|minivdd-check|check|smoke|smoke-vxd|smoke-radeon6410d|smoke-wdm|test-common|test-wdm|test-wdm-emulated|test-win98se-display|win98se-display-build|smoke-hda|test-hda-probe|test-hda-water|smoke-rtl8111e|test-rtl8111e-pci-snapshot|test-rtl8111e-win98se-pnp|test-rtl8111e-ndis50-ethernet|test-pci95-bridge|test-amd12-pcie-topology|test-pci-dos-memory|test-pci95-bios-read|test-pci-config-registers|test-dos-acpi-scan|test-dos-vesa-report|test-probe-menu|test-probe-scope|test-dos-memory-survey|test-dos-version|test-dos-legacy-bios|test-fch-sata-identity|test-pci-piix3-ide|test-usb-pci-hci|test-brother-mfc290c|build-brother-mfc290c-macos|probe-brother-mfc290c-macos|probe-system-macos|test-dos-mz|dos-probe-build|dos-pci-build|inf-check|rtl8111e-inf-check|watcom-check|watcom-smoke-vxd|test-le|verify-vxd <file>|test-format}\n' "$0" >&2; exit 2 ;;
+    *) printf 'Usage: %s {bootstrap|bootstrap-watcom|display-win16-check|display-ddk-check|audio-win16-check|audio-ddk-check|llvm-ndis31-abi-check|llvm-ndis31-core-audit|test-ndis31-llvm|ndis31-ddk-check|ndis31-adapter-check|test-ndis31-adapter|ndis31-ddk-inventory|ndis31-link-inventory|ndis31-link-audit|test-ndis31-libs|test-ndis31-audit|minivdd-check|check|smoke|smoke-vxd|smoke-radeon6410d|smoke-wdm|test-common|test-wdm|test-wdm-emulated|test-win98se-display|win98se-display-build|test-win9x-ddraw|smoke-hda|test-hda-probe|test-hda-water|smoke-rtl8111e|test-rtl8111e-pci-snapshot|test-rtl8111e-win98se-pnp|test-rtl8111e-ndis50-ethernet|test-pci95-bridge|test-amd12-pcie-topology|test-pci-dos-memory|test-pci95-bios-read|test-pci-config-registers|test-dos-acpi-scan|test-dos-vesa-report|test-probe-menu|test-probe-scope|test-dos-memory-survey|test-dos-version|test-dos-legacy-bios|test-fch-sata-identity|test-pci-piix3-ide|test-usb-pci-hci|test-brother-mfc290c|build-brother-mfc290c-macos|probe-brother-mfc290c-macos|probe-system-macos|test-dos-mz|dos-probe-build|dos-pci-build|inf-check|rtl8111e-inf-check|watcom-check|watcom-smoke-vxd|test-le|verify-vxd <file>|test-format}\n' "$0" >&2; exit 2 ;;
 esac

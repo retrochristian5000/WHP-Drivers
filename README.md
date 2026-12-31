@@ -49,6 +49,7 @@ in the linked technical documentation rather than expanding this overview.
 | AMD HDA, Win95 audio, graphics, Radeon HD 6410D | Read-only observations, test scaffolds; no sound/display driver | [Audio and display](documentation/readme-audio-display.md) |
 | Common section and driver layers | Shared byte readers, EDID decoder and INF parser | [Design](documentation/design-common-and-win98se-display.md) |
 | Realtek RTL8111E | PCI identification and NDIS miniport scaffolds; no live DMA/network path | [RTL8111E research](documentation/readme-rtl8111e.md) |
+| Windows 98 SE DirectX (games) | 2D DirectDraw built and picture-tested under Wine; no Direct3D hardware; not yet loaded by Windows | [DirectX support](documentation/directx.md) |
 | Windows 98 SE display driver (GDI) | Builds a `.DRV`/`.VXD` pair for QEMU's test card; not yet loaded by Windows; Radeon ID still disabled | [Display driver](documentation/win98se-display.md) |
 | WDM skeleton (Windows 98 SE, Me, 2000, XP) | Builds a test `.SYS`; simulated tests only, not yet loaded by Windows | [WDM skeleton](documentation/wdm-skeleton.md) |
 | Pavilion p6-2310 USB controllers, SATA, AMD PCIe | Hardware-class inventory, not proof of an attached USB device or active RAID | [Pavilion hardware](documentation/readme-pavilion-hardware.md) |

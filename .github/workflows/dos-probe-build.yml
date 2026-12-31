@@ -16,8 +16,12 @@ on:
       - common/**
       - drivers/display/win9x/**
       - patches/vmdisp9x/**
+      - patches/vmhal9x/**
       - packaging/win98se/**
       - third_party/vmdisp9x
+      - third_party/vmhal9x
+      - tests/win9x-ddraw-*.c
+      - tools/verify_win9x_dll.py
       - tools/verify_win9x_drv.py
       - drivers/bus/pci95/**
       - drivers/network/rtl8111e/identity.c
@@ -162,8 +166,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git submodule update --init --recursive -- third_party/vmdisp9x
+          git submodule update --init --recursive -- third_party/vmdisp9x third_party/vmhal9x
+          sudo dpkg --add-architecture i386
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends gcc-mingw-w64-i686 wine wine32:i386
           sh ./build win98se-display-build
+
+      - name: Compare DirectDraw pictures with the reference (Wine, not Windows)
+        shell: bash
+        run: sh ./build test-win9x-ddraw
 
       - name: Upload Windows 98 SE display test files
         uses: actions/upload-artifact@v6
@@ -172,8 +183,11 @@ jobs:
           path: |
             .build/win98se-display/vesamini.drv
             .build/win98se-display/vesamini.vxd
+            .build/win98se-display/vmdisp9x.dll
+            .build/win98se-display/vmhal9x.dll
             .build/win98se-display/WHPDISP.INF
             .build/win98se-display/VMDISP9X.TXT
+            .build/win98se-display/VMHAL9X.TXT
           if-no-files-found: error
           retention-days: 7
 

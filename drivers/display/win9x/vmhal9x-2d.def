@@ -1,0 +1,3 @@
+; 2D-only build of vmhal9x.dll: Windows needs just its startup routine.
+EXPORTS
+	DriverInit = DriverInit@4

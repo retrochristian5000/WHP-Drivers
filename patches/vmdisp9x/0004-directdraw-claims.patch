@@ -1,0 +1,33 @@
+--- a/dddrv.c
++++ b/dddrv.c
+@@ -305,7 +305,8 @@
+ 	   for blts from system memory to display memory in your driver, but this
+ 	   is not required for DirectX 6.0 and later versions. */
+ 
+-	hal->ddHALInfo.ddCaps.dwCKeyCaps     = DDCKEYCAPS_SRCBLT | DDCKEYCAPS_DESTBLT;
++	/* WHP: the 32-bit side has no destination color key */
++	hal->ddHALInfo.ddCaps.dwCKeyCaps     = DDCKEYCAPS_SRCBLT;
+ 	hal->ddHALInfo.ddCaps.dwFXCaps       = DDFXCAPS_BLTARITHSTRETCHY |
+ 	                                       DDFXCAPS_BLTARITHSTRETCHYN |
+ 	                                       DDFXCAPS_BLTMIRRORLEFTRIGHT |
+@@ -380,7 +381,8 @@
+ 	/*
+ 	 *  FOURCC
+ 	 */
+-	hal->ddHALInfo.ddCaps.dwNumFourCCCodes = sizeof(dwpFOURCCs)/sizeof(DWORD);
++	/* WHP: the 32-bit side refuses every FourCC surface, so list none */
++	hal->ddHALInfo.ddCaps.dwNumFourCCCodes = 0;
+ 	hal->ddHALInfo.lpdwFourCC = &dwpFOURCCs[0];
+ 
+   hal->ddHALInfo.ddCaps.dwMinOverlayStretch   = 1000;
+--- a/vmdahal.h
++++ b/vmdahal.h
+@@ -89,7 +89,7 @@
+   VMDAHAL_D3DCAPS_t d3dhal_flags;
+   DDHAL_DDEXEBUFCALLBACKS_t d3dhal_exebuffcallbacks;
+   
+-	BOOL invalid;
++	DWORD invalid; /* WHP: 32 bits, as in vmhal9x.dll; BOOL is 16 here */
+ } VMDAHAL_t;
+ #pragma pack(pop)
+ 

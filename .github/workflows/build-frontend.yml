@@ -22,6 +22,7 @@ on:
       - packaging/win98se/**
       - tests/win9x-vesa-*.c
       - tests/test_win98se_display.py
+      - tools/verify_win9x_dll.py
       - tools/verify_win9x_drv.py
       - tests/common-*.c
       - tests/test_wdm_*.py
@@ -72,6 +73,7 @@ on:
       - packaging/win98se/**
       - tests/win9x-vesa-*.c
       - tests/test_win98se_display.py
+      - tools/verify_win9x_dll.py
       - tools/verify_win9x_drv.py
       - tests/common-*.c
       - tests/test_wdm_*.py

@@ -2,6 +2,7 @@
 
 Gives Windows 98 SE a normal desktop at higher resolutions and colors, using
 the card's own VESA BIOS. There is no 3D and no hardware-accelerated drawing.
+2D DirectDraw for games works in software; see [DirectX support](directx.md).
 
 **Status (2026-12-31):** builds and passes file checks.
 **No Windows version has loaded it yet.** It installs only on QEMU's test card.
@@ -21,7 +22,7 @@ routines. `tools/verify_win9x_drv.py` checks both on every build.
 
 ## Source
 
-Both files are built from [VMDisp9x](https://github.com/JHRobotics/vmdisp9x),
+The `.drv` and `.vxd` are built from [VMDisp9x](https://github.com/JHRobotics/vmdisp9x),
 MIT License, pinned at `4bf7e8a` in `third_party/vmdisp9x`. The build works on
 a copy and applies the fixes in [`patches/vmdisp9x`](../patches/vmdisp9x/README.md).
 The license text ships beside the driver as `VMDISP9X.TXT`.
@@ -29,16 +30,18 @@ The license text ships beside the driver as `VMDISP9X.TXT`.
 ## Build
 
 ```sh
-git submodule update --init --recursive third_party/vmdisp9x
+git submodule update --init --recursive third_party/vmdisp9x third_party/vmhal9x
 ./build test-win98se-display      # setup file and GDI checks; no compiler
 ./build.sh bootstrap-watcom       # once, if OpenWatcom is not built yet
-./build win98se-display-build     # writes .build/win98se-display/
+./build win98se-display-build     # needs gcc-mingw-w64-i686; writes .build/win98se-display/
 ```
 
 ## First test, in QEMU only
 
 1. Install Windows 98 SE in a virtual machine and take a snapshot.
-2. Start QEMU with `-vga std`, and copy the four built files into the guest.
+2. Start QEMU with `-vga std`, and copy these built files into the guest:
+   `WHPDISP.INF`, `vesamini.drv`, `vesamini.vxd`, `vmdisp9x.dll`, `vmhal9x.dll`,
+   and both license texts.
 3. In Display Properties, choose the adapter by hand and point it to
    `WHPDISP.INF`.
 4. Restart. Check 640x480 in 16-bit color, then 1024x768 in 32-bit color.

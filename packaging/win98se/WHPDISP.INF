@@ -2,7 +2,10 @@
 ; STATUS: builds and passes file checks; never yet loaded by Windows 98 SE.
 ; Drawing is done by Windows (GDI and the DIB Engine) through vesamini.drv;
 ; modes are set through the card's own VESA BIOS by vesamini.vxd.
-; Both files are built from VMDisp9x (MIT License, see VMDISP9X.TXT).
+; DirectDraw (2D game drawing) is done in software by vmhal9x.dll, which
+; reaches the driver through vmdisp9x.dll. There is no Direct3D hardware support.
+; The .drv and .vxd are built from VMDisp9x (MIT License, see VMDISP9X.TXT) and
+; the .dll files from vmhal9x (MIT License, see VMHAL9X.TXT).
 ;
 ; The only active match is QEMU's standard VGA, PCI 1234:1111.
 ; The AMD Radeon HD 6410D stays inactive until its ID and VESA 2.0 BIOS are
@@ -27,6 +30,8 @@ DefaultDestDir=11
 [SourceDisksFiles]
 vesamini.drv=1
 vesamini.vxd=1
+vmdisp9x.dll=1
+vmhal9x.dll=1
 
 [Manufacturer]
 %WHP%=WHP.Display
@@ -42,6 +47,8 @@ AddReg=WHPDISP.Reg,WHPDISP.Modes,WHPDISP.Vesa
 [WHPDISP.Files]
 vesamini.drv
 vesamini.vxd
+vmdisp9x.dll
+vmhal9x.dll
 
 [WHPDISP.OldReg]
 HKR,,Ver
