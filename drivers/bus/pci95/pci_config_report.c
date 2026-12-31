@@ -1,6 +1,6 @@
 #include "pci_config_report.h"
 #include <string.h>
-#include "../../../common/whp_bytes.h"
+#include "pcie_link.h"
 
 static void decode_capabilities(const uint8_t *cfg, size_t length,
                                 struct whp_pci_config_report *r)
@@ -48,18 +48,9 @@ static void decode_capabilities(const uint8_t *cfg, size_t length,
         return;
     r->pcie_cap_offset = (uint8_t)pcie;
     r->pcie_flags = whp_le16(cfg + pcie + 2u);
-    /* RC integrated endpoints and event collectors do not have a link
-     * register group. Only interpret Link Status for link-bearing types.
-     */
-    {
-        unsigned int type = (unsigned int)((r->pcie_flags >> 4) & 0x0fu);
-        if ((type == 0u || type == 1u ||
-             (type >= 4u && type <= 8u)) &&
-            pcie + 0x14u <= length) {
-            r->pcie_link_status = whp_le16(cfg + pcie + 0x12u);
-            r->pcie_link_status_valid = 1u;
-        }
-    }
+    r->pcie_link_status_valid = (uint8_t)
+        whp_pcie_link_decode(cfg, length, pcie, &r->pcie_link_status,
+                             &r->pcie_dll_active_valid);
 }
 
 int whp_pci_config_report_decode(const uint8_t *cfg, size_t length,

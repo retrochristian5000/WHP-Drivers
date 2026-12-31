@@ -1,5 +1,5 @@
 /* Read-only AMD Family 12h / Hudson PCIe topology evidence.
- * AMD 41131 Rev 3.02, section 2.11, Figure 11 (APU).
+ * AMD 41131 Rev 3.02, section 2.11, Figure 11 and Table 71 (APU).
  * Hudson-family FCH bridges are independently matched by PCI ID/BDF.
  * A documented port position never proves physical presence or routing.
  */
@@ -35,6 +35,7 @@ struct whp_amd12_pcie_port_info {
     uint8_t pcie_link_status_valid;
     uint8_t negotiated_speed_code;
     uint8_t negotiated_width;
+    uint8_t link_active_valid; /* DLL Active Reporting Capable. */
     uint8_t link_active;
 };
 

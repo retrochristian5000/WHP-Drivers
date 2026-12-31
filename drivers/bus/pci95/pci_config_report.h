@@ -31,6 +31,7 @@ struct whp_pci_config_report {
     uint16_t pcie_flags;
     uint8_t pcie_link_status_valid;
     uint16_t pcie_link_status;
+    uint8_t pcie_dll_active_valid; /* Raw bit 13 is defined only when supported. */
 };
 
 /* Return 1 for a valid, present function; otherwise leave *out unchanged.

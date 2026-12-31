@@ -1,5 +1,5 @@
 #include "amd12_topology.h"
-#include "../../../common/whp_bytes.h"
+#include "pcie_link.h"
 
 const char *whp_amd12_pcie_port_name(enum whp_amd12_pcie_port port)
 {
@@ -46,7 +46,7 @@ int whp_amd12_pcie_decode(const uint8_t *cfg, size_t size,
         return 0;
 
     if (function == 0u && device >= 2u && device <= 8u &&
-        id >= 0x1706u && id <= 0x170du) {
+        id == (uint16_t)(0x1705u + device)) {
         candidate.origin = WHP_AMD12_PCIE_APU;
         candidate.port = (enum whp_amd12_pcie_port)(WHP_AMD12_PCIE_GFX0 +
                                                     device - 2u);
@@ -64,19 +64,19 @@ int whp_amd12_pcie_decode(const uint8_t *cfg, size_t size,
     candidate.pcie_link_status_valid = 0u;
     candidate.negotiated_speed_code = 0u;
     candidate.negotiated_width = 0u;
+    candidate.link_active_valid = 0u;
     candidate.link_active = 0u;
     /* PCIe capability + 12h is Link Status. Guard the 256-byte
      * standard PCI configuration snapshot; never touch AMD indexed
      * root-port registers to obtain link state.
      */
-    if (pcie_cap_offset >= 0x40u && pcie_cap_offset <= 0xecu &&
-        pcie_cap_offset + 0x14u <= size &&
-        cfg[pcie_cap_offset] == 0x10u) {
-        link_status = whp_le16(cfg + pcie_cap_offset + 0x12u);
+    if (whp_pcie_link_decode(cfg, size, pcie_cap_offset, &link_status,
+                             &candidate.link_active_valid)) {
         candidate.pcie_link_status_valid = 1u;
         candidate.negotiated_speed_code = (uint8_t)(link_status & 0x0fu);
         candidate.negotiated_width = (uint8_t)((link_status >> 4) & 0x3fu);
-        candidate.link_active = (uint8_t)((link_status & 0x2000u) != 0u);
+        candidate.link_active = (uint8_t)(candidate.link_active_valid &&
+                                          (link_status & 0x2000u) != 0u);
     }
     *out = candidate;
     return 1;

@@ -571,13 +571,14 @@ static void print_pci_registers(const uint8_t *cfg, unsigned int length)
                    (unsigned int)r.pcie_flags);
             if (r.pcie_link_status_valid)
                 printf("    PCIe %02Xh LinkStatus=%04Xh "
-                       "speed-code=%u width=x%u DLL-active=%u "
+                       "speed-code=%u width=x%u DLL-active=%s "
                        "(snapshot only)\n",
                        (unsigned int)(r.pcie_cap_offset + 0x12u),
                        (unsigned int)r.pcie_link_status,
                        (unsigned int)(r.pcie_link_status & 0x0fu),
                        (unsigned int)((r.pcie_link_status >> 4) & 0x3fu),
-                       (unsigned int)((r.pcie_link_status >> 13) & 1u));
+                       !r.pcie_dll_active_valid ? "unreported" :
+                       (r.pcie_link_status & 0x2000u) ? "1" : "0");
         }
         break;
     case WHP_PCI_CAP_MALFORMED:
@@ -970,10 +971,11 @@ static int run_report(int show_all_pci)
                                whp_amd12_pcie_origin_name(root_info.origin),
                                whp_amd12_pcie_port_name(root_info.port));
                         if (root_info.pcie_link_status_valid)
-                            printf("    PCIe negotiated speed-code=%u width=x%u DLL-active-bit=%u\n",
+                            printf("    PCIe negotiated speed-code=%u width=x%u DLL-active=%s\n",
                                    (unsigned int)root_info.negotiated_speed_code,
                                    (unsigned int)root_info.negotiated_width,
-                                   (unsigned int)root_info.link_active);
+                                   !root_info.link_active_valid ? "unreported" :
+                                   root_info.link_active ? "1" : "0");
                         else
                             puts("    PCIe Link Status not in validated snapshot.");
                         puts("    Link training, physical wiring and driver binding NOT verified.");

@@ -48,19 +48,27 @@ int main(void)
 
     cfg[0x40] = 0x01u; cfg[0x41] = 0x48u; /* Power management -> PCIe. */
     cfg[0x48] = 0x10u; cfg[0x49] = 0u;
-    put16(cfg, 0x4au, 0u);               /* PCIe endpoint type. */
+    put16(cfg, 0x4au, 2u);               /* PCIe v2 endpoint type. */
     put16(cfg, 0x5au, 0x2042u);          /* DLL active, width x4, speed code 2. */
     CHECK(whp_pci_config_report_decode(cfg, 256u, &r));
     CHECK(r.caps_status == WHP_PCI_CAP_COMPLETE && r.pcie_cap_offset == 0x48u);
     CHECK(r.pcie_link_status_valid && r.pcie_link_status == 0x2042u);
 
+    CHECK(!r.pcie_dll_active_valid);     /* Reserved bit, not evidence. */
+    cfg[0x56u] = 0x10u;                 /* DLL Active Reporting Capable. */
+    CHECK(whp_pci_config_report_decode(cfg, 256u, &r));
+    CHECK(r.pcie_link_status_valid && r.pcie_dll_active_valid);
+    put16(cfg, 0x5au, 0x0042u);          /* Supported and inactive. */
+    CHECK(whp_pci_config_report_decode(cfg, 256u, &r));
+    CHECK(r.pcie_dll_active_valid && !(r.pcie_link_status & 0x2000u));
     cfg[0x49] = 0x40u;                   /* Cycle: not a valid chain. */
     CHECK(whp_pci_config_report_decode(cfg, 256u, &r));
     CHECK(r.caps_status == WHP_PCI_CAP_MALFORMED && r.pcie_cap_offset == 0u);
     cfg[0x49] = 0u;
-    put16(cfg, 0x4au, 9u << 4);          /* RC integrated endpoint: no link. */
+    put16(cfg, 0x4au, (9u << 4) | 2u);          /* RC integrated endpoint: no link. */
     CHECK(whp_pci_config_report_decode(cfg, 256u, &r));
-    CHECK(r.pcie_cap_offset == 0x48u && !r.pcie_link_status_valid);
+    CHECK(r.pcie_cap_offset == 0x48u && !r.pcie_link_status_valid &&
+          !r.pcie_dll_active_valid);
 
     cfg[0x0e] = 1u;                      /* Type 1 is not a type 0 subsystem. */
     cfg[0x18] = 0u; cfg[0x19] = 2u; cfg[0x1a] = 5u;

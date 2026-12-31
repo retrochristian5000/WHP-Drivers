@@ -134,15 +134,15 @@ document **41131**, revision **3.02**, October 6, 2011, section 2.11
 The Llano APU includes a PCIe Gen 2 root complex. Its advertised bus 0
 PCI device positions are:
 
-| Bus:device.function | AMD Family 12h function |
+| Bus:device.function (PCI ID) | AMD Family 12h function |
 | --- | --- |
-| `00:02.0` | GFX0 root port (can combine with GFX1) |
-| `00:03.0` | GFX1 root port |
-| `00:04.0` | GPP0 root port |
-| `00:05.0` | GPP1 root port |
-| `00:06.0` | GPP2 root port |
-| `00:07.0` | GPP3 root port |
-| `00:08.0` | UMI bridge to FCH; **hidden by default** |
+| `00:02.0` (`1022:1707`) | GFX0 root port (can combine with GFX1) |
+| `00:03.0` (`1022:1708`) | GFX1 root port |
+| `00:04.0` (`1022:1709`) | GPP0 root port |
+| `00:05.0` (`1022:170A`) | GPP1 root port |
+| `00:06.0` (`1022:170B`) | GPP2 root port |
+| `00:07.0` (`1022:170C`) | GPP3 root port |
+| `00:08.0` (`1022:170D`) | UMI bridge to FCH; **hidden by default** |
 
 AMD's BKDG says the GFX links can be two x8 links or one x16
 and the GPP group includes four general-purpose ports plus the
@@ -162,16 +162,20 @@ not an A55-specific register programming mandate**.
 
 `drivers/bus/pci95/amd12_topology.[ch]` identifies only observed,
 matching **AMD `1022h` type-1 PCI-to-PCI bridge headers** at
-these family locations. The APU family-ID range used for matching
-is `1706h`–`170Dh`; the FCH functions require their matching
-`43A0h`–`43A3h` IDs. IDs and locations are diagnostic
+these family locations. The APU requires the exact device-ID/BDF pair
+from BKDG Table 71 (`1707h`–`170Dh` at devices 2–8 respectively);
+the FCH functions require their matching `43A0h`–`43A3h` IDs.
+IDs and locations are diagnostic
 filters, *not* proof of the actual physical link routing.
 
 Where a valid standard PCIe capability is already available in the
 bounded 64–256 byte PCI snapshot, the decoder reports the
 **Link Status** register's negotiated speed code, negotiated width
-and Data Link Layer Link Active status bit. For the Family 12h Gen 2
-hardware, speed code `1` corresponds to 2.5 GT/s and `2` to
+and Data Link Layer Link Active status only when Link Capabilities
+bit 20 advertises DLL Active Reporting. Otherwise the report says
+`unreported`, not inactive. Both the bridge and detailed register
+reports share the same bounded Link register decoder. For Family 12h
+Gen 2 hardware, speed code `1` corresponds to 2.5 GT/s and `2` to
 5 GT/s. A zero or absent result is **not** evidence that a physical
 slot or controller is missing; link-status capability/firmware
 availability and negotiated link state are separate observations.
