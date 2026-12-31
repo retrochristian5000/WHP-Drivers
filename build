@@ -450,6 +450,16 @@ test_brother_mfc290c() {
         die "MFC-290C fax job status test compilation failed"
     "$out_dir/brother-mfc290c-fax-job-host-test" ||
         die "MFC-290C fax job status test failed"
+    cc -std=c11 -Wall -Wextra -Werror -Wpedantic \
+        -I"$root/drivers/usb/brother" \
+        "$root/drivers/usb/brother/mfc290c_fax.c" \
+        "$root/drivers/usb/brother/mfc290c_fax_job.c" \
+        "$root/drivers/usb/brother/mfc290c_fax_transport.c" \
+        "$root/tests/brother-mfc290c-fax-transport.c" \
+        -o "$out_dir/brother-mfc290c-fax-transport-host-test" ||
+        die "MFC-290C fax transport skeleton test compilation failed"
+    "$out_dir/brother-mfc290c-fax-transport-host-test" ||
+        die "MFC-290C fax transport skeleton test failed"
     if [ "$(uname -s)" = Darwin ]; then
         cc -std=c11 -Wall -Wextra -Werror -Wpedantic \
             -I"$root/drivers/usb/brother" \

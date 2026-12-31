@@ -28,6 +28,13 @@ int whp_fax_job_step(struct whp_fax_job *j, enum whp_fax_job_event event)
         j->spooler_completed = 1u;
         return 1; /* Never advance device or fax terminal state. */
     case WHP_FAX_EVENT_DEVICE_ACCEPTED:
+        if (j->state == WHP_FAX_JOB_CANCEL_PENDING) {
+            /* Submission and cancellation can cross on the wire. Keep
+             * cancellation pending while recording late acceptance. */
+            if (j->device_accepted) return 0;
+            j->device_accepted = 1u;
+            return 1;
+        }
         if (j->state != WHP_FAX_JOB_SUBMITTED) return 0;
         j->device_accepted = 1u;
         j->state = WHP_FAX_JOB_DEVICE_ACCEPTED;

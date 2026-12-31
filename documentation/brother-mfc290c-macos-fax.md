@@ -1,6 +1,6 @@
 # Brother MFC-290C — macOS fax integration and driver boundaries
 
-**Research state (2026-12-31): local read-only queue audit and offline job-status guard; device transport unverified.** This is a focused continuation of [MFC-290C hardware/protocol evidence](brother-mfc290c.md) and [PC-FAX / modem compatibility work](brother-mfc290c-fax-modem-compatibility.md). No actual Brother USB PC-FAX command, native fax submission, received-PC fax, SIP/VoIP transport, or host-side dialing is implemented. Do not install device drivers or create a live fax queue as an automatic test.
+**Research state (2026-12-31): local read-only queue audit, offline job-status guard and transport skeleton; device transport unverified.** This is a focused continuation of [MFC-290C hardware/protocol evidence](brother-mfc290c.md) and [PC-FAX / modem compatibility work](brother-mfc290c-fax-modem-compatibility.md). No actual Brother USB PC-FAX command, native fax submission, received-PC fax, SIP/VoIP transport, or host-side dialing is implemented. Do not install device drivers or create a live fax queue as an automatic test.
 
 ## Supported facts and limits
 
@@ -183,13 +183,41 @@ than an automatic retransmission. Device events are reserved for a
 future authenticated Brother transport implementation. No real fax
 submission API is exposed.
 
+## Host-neutral transport skeleton (implemented, offline only)
+
+`drivers/usb/brother/mfc290c_fax_transport.{h,c}` connects document
+preflight and the existing job state machine to a small asynchronous provider
+contract: start, poll, cancel. The production default has **no provider**.
+Missing or incomplete providers cannot initiate a job. Only the synthetic
+test provider exists; it receives an opaque nonzero job ID, never actual
+document content or telephone numbers.
+
+Before invoking a provider the skeleton records the submission boundary.
+It refuses duplicate submissions/cancellations, ignores status from other
+job IDs, separates spooler events from device events, and treats ambiguous
+start/poll/cancel failures as unknown outcomes with no retry. A successful
+provider callback is not a remote fax receipt. Tests exercise both the
+unavailable default and a scripted provider, including cancellation races.
+Run `./build test-brother-mfc290c` or the Brother test-fast profile on
+macOS or Linux; no router, CUPS scheduler or physical printer is needed
+for the transport test.
+
+The next implementation gates are actual Brother model-specific job
+framing, rendering and recipient serialization, authenticated correlated
+device status, bounded/native USB interface ownership and explicit operator
+authorization. The contract supplies no fabricated USB command or automatic
+dialing behavior. Neither a matching USB PID nor an accepting CUPS queue
+qualifies as a live provider. Provider callbacks are serialized and must
+be bounded; this skeleton is not a persistent spooler or an installed
+macOS backend.
+
 ## Validated offline acceptance gates
 
-| Gate | Evidence needed | State as of 2026-11-23 |
+| Gate | Evidence needed | Current state |
 | --- | --- | --- |
 | Mac fax support research | Apple current help, CUPS `CUPS_PRINTER_FAX`, Brother MFC-290C original CUPS fax workflow and OS list | **Documented** |
 | Authentic legacy file and filter | Actual Mac Brother PDD/PPD, filter/back-end identities, supported architecture, version, conversion rules | **Not inspected** |
-| Native USB fax transport | Sanitized model-specific USB descriptors and verified Brother PC-FAX job stream, status readback | **Unknown** |
+| Native USB fax transport | Sanitized model-specific USB descriptors and verified Brother PC-FAX job stream, status readback | **Unknown; offline adapter contract only** |
 | CUPS queue and job-state guards | Typed local queue inventory; offline verified delivery/cancel/unknown transitions. Rendering and recipient metadata conversion still missing | **Implemented guards only** |
 | Local IPP FaxOut service | Isolated mock `ipp/faxout` service, capability discovery by target macOS, authenticated recipient/queue, error and cancellation tests | **Not implemented** |
 | Connected fax result | Authorized real hardware/LINE controlled fax send and remote acknowledgement | **Not attempted** |
