@@ -1252,6 +1252,9 @@ dos_probe_build() {
             "$root/tools/dos/memory_survey.c" || \
             die "DOS memory survey compilation failed"
         "$watcom_bin_dir/wcc" -zq -wx -bt=dos -ms \
+            "-fo=$out_dir/a20.obj" "$root/tools/dos/a20.c" ||
+            die "DOS A20 BIOS query compilation failed"
+        "$watcom_bin_dir/wcc" -zq -wx -bt=dos -ms \
             "-i=$root/tools/dos" \
             "-fo=$out_dir/acpi_scan.obj" \
             "$root/tools/dos/acpi_scan.c" || \
@@ -1302,6 +1305,7 @@ dos_probe_build() {
             file "$out_dir/probe_menu.obj" \
             file "$out_dir/probe_scope.obj" \
             file "$out_dir/memory_survey.obj" \
+            file "$out_dir/a20.obj" \
             name "$out_dir/WHPPROBE.EXE" ||
             die "DOS hardware probe MZ EXE linking failed"
     )
@@ -1311,6 +1315,19 @@ dos_probe_build() {
     python3 "$root/tools/verify_dos_mz.py" "$out_dir/WHPPROBE.EXE" ||
         die "DOS PCI output did not pass MZ structural preflight"
     printf '%s\n' "WHP-Drivers: DOS hardware probe built ($out_dir/WHPPROBE.EXE; real hardware NOT tested)"
+}
+
+# Compile the DOS A20 report with a simulated INT 15h transport.
+test_dos_a20() {
+    need cc
+    out_dir="$build_dir/whp-tests"
+    mkdir -p "$out_dir"
+    cc -std=c11 -Wall -Wextra -Werror \
+        -I"$root/tests/dos-a20" -I"$root/tools/dos" \
+        "$root/tools/dos/a20.c" "$root/tests/dos-a20.c" \
+        -o "$out_dir/dos-a20-host-test" ||
+        die "DOS A20 host compilation failed"
+    "$out_dir/dos-a20-host-test" || die "DOS A20 regression failed"
 }
 
 # Pure synthetic memory-resource analysis with no DOS or hardware calls.
@@ -1958,6 +1975,7 @@ case "${1:-}" in
     test-dos-vesa-report) test_dos_vesa_report ;;
     test-probe-menu) test_probe_menu ;;
     test-probe-scope) test_probe_scope ;;
+    test-dos-a20) test_dos_a20 ;;
     test-dos-memory-survey) test_dos_memory_survey ;;
     test-dos-version) test_dos_version ;;
     test-dos-legacy-bios) test_dos_legacy_bios ;;
@@ -1984,5 +2002,5 @@ case "${1:-}" in
         cd "$root"
         exec python3 -m unittest discover -s tests -p 'test_vxd_format.py'
         ;;
-    *) printf 'Usage: %s {bootstrap|bootstrap-watcom|display-win16-check|display-ddk-check|audio-win16-check|audio-ddk-check|llvm-ndis31-abi-check|llvm-ndis31-core-audit|test-ndis31-llvm|ndis31-ddk-check|ndis31-adapter-check|test-ndis31-adapter|ndis31-ddk-inventory|ndis31-link-inventory|ndis31-link-audit|test-ndis31-libs|test-ndis31-audit|minivdd-check|check|smoke|smoke-vxd|smoke-radeon6410d|test-video-ports|test-video-ports-linux|test-radeon-3d|test-radeon-3d-draw-linux|test-radeon-3d-linux|build-r3dread|smoke-wdm|test-common|test-wdm|test-wdm-emulated|test-wdm-wine|test-win98se-display|win98se-display-build|test-win9x-ddraw|smoke-hda|test-hda-probe|test-hda-water|smoke-rtl8111e|test-rtl8111e-pci-snapshot|test-rtl8111e-win98se-pnp|test-rtl8111e-ndis50-ethernet|test-pci95-bridge|test-amd12-pcie-topology|test-pci-dos-memory|test-pci95-bios-read|test-pci-config-registers|test-dos-acpi-scan|test-dos-vesa-report|test-dos-radeon|dos-radeon-build|test-probe-menu|test-probe-scope|test-dos-memory-survey|test-dos-version|test-dos-legacy-bios|test-fch-sata-identity|test-pci-piix3-ide|test-usb-pci-hci|test-brother-mfc290c|build-brother-mfc290c-macos|probe-brother-mfc290c-macos|probe-system-macos|test-dos-mz|dos-probe-build|dos-pci-build|inf-check|rtl8111e-inf-check|watcom-check|watcom-smoke-vxd|test-le|verify-vxd <file>|test-format}\n' "$0" >&2; exit 2 ;;
+    *) printf 'Usage: %s {bootstrap|bootstrap-watcom|display-win16-check|display-ddk-check|audio-win16-check|audio-ddk-check|llvm-ndis31-abi-check|llvm-ndis31-core-audit|test-ndis31-llvm|ndis31-ddk-check|ndis31-adapter-check|test-ndis31-adapter|ndis31-ddk-inventory|ndis31-link-inventory|ndis31-link-audit|test-ndis31-libs|test-ndis31-audit|minivdd-check|check|smoke|smoke-vxd|smoke-radeon6410d|test-video-ports|test-video-ports-linux|test-radeon-3d|test-radeon-3d-draw-linux|test-radeon-3d-linux|build-r3dread|smoke-wdm|test-common|test-wdm|test-wdm-emulated|test-wdm-wine|test-win98se-display|win98se-display-build|test-win9x-ddraw|smoke-hda|test-hda-probe|test-hda-water|smoke-rtl8111e|test-rtl8111e-pci-snapshot|test-rtl8111e-win98se-pnp|test-rtl8111e-ndis50-ethernet|test-pci95-bridge|test-amd12-pcie-topology|test-pci-dos-memory|test-pci95-bios-read|test-pci-config-registers|test-dos-acpi-scan|test-dos-vesa-report|test-dos-radeon|dos-radeon-build|test-probe-menu|test-probe-scope|test-dos-a20|test-dos-memory-survey|test-dos-version|test-dos-legacy-bios|test-fch-sata-identity|test-pci-piix3-ide|test-usb-pci-hci|test-brother-mfc290c|build-brother-mfc290c-macos|probe-brother-mfc290c-macos|probe-system-macos|test-dos-mz|dos-probe-build|dos-pci-build|inf-check|rtl8111e-inf-check|watcom-check|watcom-smoke-vxd|test-le|verify-vxd <file>|test-format}\n' "$0" >&2; exit 2 ;;
 esac

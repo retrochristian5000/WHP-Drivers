@@ -406,6 +406,27 @@ flagged rather than silently merged.
 WHPPROBE.EXE /M > MEMORY.TXT
 ```
 
+The survey includes two A20 queries before any PCI enumeration, even
+when the conventional memory limit is untrusted. To ask only about A20,
+use `WHPPROBE /A20` or `WHPPROBE --a20`. For example, capture a snapshot
+before loading a memory manager and compare it with one taken afterwards.
+
+- [INT 15h AX=2402h](https://fd.lod.bz/rbil/interrup/bios_vendor/152402.html)
+  reports whether address line 20 is enabled. Only a successful AL of 0
+  or 1 is accepted. CX=FFFFh can indicate an AMI controller timeout.
+- [INT 15h AX=2403h](https://fd.lod.bz/rbil/interrup/bios_vendor/152403.html)
+  lists the 8042 keyboard controller and port 92h in BX bits 0 and 1.
+  Bit 15 flags extra data. Reserved bits make the mask suspect. An empty
+  list gives no evidence about the current state or the method in use.
+
+Each answer requires carry clear and AH zero. Either call can fail
+independently. An unavailable answer is printed as unknown and does
+not change the report exit status. Firmware or a DOS memory manager
+can supply these answers. WHPPROBE issues no enable or disable requests,
+performs no RAM alias test and does no direct controller I/O. The report
+does not establish HMA availability, XMS ownership or usable RAM size.
+Run `./build test-dos-a20` for simulated interrupt and output tests.
+
 The memory scan uses the preexisting read-only PCI BIOS transport and
 BAR decoder. Only **enabled PCI MMIO BAR base addresses** are checked
 against the credible conventional limit; raw BAR size and the actual

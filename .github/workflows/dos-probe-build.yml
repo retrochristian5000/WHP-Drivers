@@ -32,6 +32,7 @@ on:
       - drivers/storage/piix3_ide/**
       - drivers/usb/**
       - tests/dos-*.c
+      - tests/dos-a20/**
       - tests/dos-video/**
       - tests/atom-ports-fixture.h
       - tests/test_dos_*.py

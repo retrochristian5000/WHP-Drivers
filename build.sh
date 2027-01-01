@@ -234,6 +234,7 @@ run_dos_host_tests() {
     step test-dos-radeon
     step test-video-ports
     step test-probe-menu
+    step test-dos-a20
     step test-dos-memory-survey
     step test-rtl8111e-pci-snapshot
     step test-dos-mz
