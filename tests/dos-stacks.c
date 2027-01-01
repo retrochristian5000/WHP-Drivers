@@ -1,6 +1,7 @@
 /* Hardware-free configuration fixtures. No live startup files are used. */
 #include "stacks.h"
 #include "buffers.h"
+#include "lastdrive.h"
 #include <assert.h>
 #include <string.h>
 
