@@ -13,6 +13,8 @@ on:
       - tools/probe/**
       - tools/verify_dos_mz.py
       - tools/package_dos_probe.py
+      - tools/publish_dos_probe.py
+      - LICENSE
       - common/**
       - drivers/display/radeon_hd_6410d/**
       - drivers/display/win9x/**
@@ -57,6 +59,9 @@ jobs:
     name: Compile and package 16-bit WHPPROBE.EXE
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    outputs:
+      probe_packaged: ${{ steps.probe_packages.outcome == 'success' }}
+      watcom_sha: ${{ steps.watcom_source.outputs.revision }}
     steps:
       - name: Checkout source without persisted token
         uses: actions/checkout@v5
@@ -178,6 +183,30 @@ jobs:
       - name: Verify the linked DOS menu against simulated text screens and redirection
         run: .build/xms-test-env/bin/python tests/test_dos_menu.py .build/dos-pci
 
+      - name: Create and inspect TGZ and ZIP packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 tools/package_dos_probe.py --exe .build/dos-pci/WHPPROBE.EXE --output-dir .build/dos-packages --source-sha "$(git rev-parse HEAD)" --watcom-sha "$(git rev-parse HEAD:toolchains/openwatcom)"
+          cd .build/dos-packages
+          sha256sum --check SHA256SUMS
+          test "$(find . -maxdepth 1 -type f -name '*.tgz' | wc -l)" -eq 1
+          test "$(find . -maxdepth 1 -type f -name '*.zip' | wc -l)" -eq 1
+
+      - name: Upload DOS packages (not a driver installation)
+        id: probe_packages
+        uses: actions/upload-artifact@v6
+        with:
+          name: whpprobe-dos-${{ github.sha }}
+          path: |
+            .build/dos-packages/*.tgz
+            .build/dos-packages/*.zip
+            .build/dos-packages/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
       - name: Link and validate the separate Radeon real-mode display test
         run: sh ./build dos-radeon-build
 
@@ -231,29 +260,6 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Create and inspect TGZ and ZIP packages
-        shell: bash
-        run: |
-          set -euo pipefail
-          umask 077
-          python3 tools/package_dos_probe.py --exe .build/dos-pci/WHPPROBE.EXE --output-dir .build/dos-packages --source-sha "$(git rev-parse HEAD)" --watcom-sha "$(git rev-parse HEAD:toolchains/openwatcom)"
-          cd .build/dos-packages
-          sha256sum --check SHA256SUMS
-          test "$(find . -maxdepth 1 -type f -name '*.tgz' | wc -l)" -eq 1
-          test "$(find . -maxdepth 1 -type f -name '*.zip' | wc -l)" -eq 1
-
-      - name: Upload DOS packages (not a driver installation)
-        uses: actions/upload-artifact@v6
-        with:
-          name: whpprobe-dos-${{ github.sha }}
-          path: |
-            .build/dos-packages/*.tgz
-            .build/dos-packages/*.zip
-            .build/dos-packages/SHA256SUMS
-          if-no-files-found: error
-          retention-days: 7
-          compression-level: 0
-
       # Diagnostic only: do not start an additional build or hide
       # earlier compiler/linker failures with a successful summary.
       - name: Report DOS CI resource usage
@@ -288,3 +294,34 @@ jobs:
             done
             printf '~~~\n'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  publish-whpprobe:
+    name: Publish verified WHPPROBE DOS prerelease
+    needs: dos-probe
+    # A failure in unrelated Radeon/Windows graphics tests must not hide
+    # the independently verified WHPPROBE package. Cancellation never publishes.
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.dos-probe.outputs.probe_packaged == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout release validator (no persisted credentials)
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          submodules: false
+      - name: Download only this run's validated WHPPROBE artifact
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: whpprobe-dos-${{ github.sha }}
+          path: .build/release-packages
+      - name: Validate and publish exact-source prerelease
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WATCOM_SHA: ${{ needs.dos-probe.outputs.watcom_sha }}
+        run: |
+          set -euo pipefail
+          python3 tools/publish_dos_probe.py --directory .build/release-packages \
+            --repo "$GITHUB_REPOSITORY" --source-sha "$GITHUB_SHA" --watcom-sha "$WATCOM_SHA"

@@ -30,13 +30,17 @@ def package(exe: Path, output_dir: Path, source_sha: str, watcom_sha: str) -> tu
         "WHP-Drivers DOS hardware probe\r\n"
         "==============================\r\n"
         "Run WHPPROBE.EXE in a compatible real-mode DOS environment.\r\n"
-        "Commands: WHPPROBE /?  /R  /A  /M  /A20  /XMS  /EMS  /S  /C  /D  /V\r\n"
+        "Commands: WHPPROBE /?  /R  /A  /M  /A20  /XMS  /EMS  /DPMI  /S  /C  /D  /V\r\n"
         "WHPPROBE /STACKS [file] reviews CONFIG.SYS without editing it.\r\n"
         "WHPPROBE /BUFFERS [file] checks disk buffer settings the same way.\r\n"
         "WHPPROBE /LASTDRIVE [file] reviews the requested drive letter limit.\r\n"
+        "WHPPROBE /HIMEM [file] reviews the HIMEM machine switch.\r\n"
+        "WHPPROBE /VCACHE file [Windows release] [RAM MiB] reads SYSTEM.INI.\r\n"
+        "WHPPROBE /ATAFILE file decodes captured IDENTIFY information.\r\n"
+        "WHPPROBE /ATA P0|P1|S0|S1 requires exclusive real-mode PIIX3 access.\r\n"
         "This is a diagnostic utility, not an installable hardware driver.\r\n"
-        "CI checks compilation and DOS MZ structure only.\r\n"
-        "DOS execution and physical hardware compatibility are NOT tested.\r\n"
+        "CI checks compilation, MZ structure and simulated probe behavior.\r\n"
+        "Real DOS boot and physical hardware compatibility are NOT tested.\r\n"
     ).encode("ascii")
     manifest = (
         "WHP-Drivers DOS probe build\r\n"
@@ -44,12 +48,13 @@ def package(exe: Path, output_dir: Path, source_sha: str, watcom_sha: str) -> tu
         f"Pinned OpenWatcom commit: {watcom_sha}\r\n"
         f"WHPPROBE.EXE SHA256: {hashlib.sha256(binary).hexdigest()}\r\n"
         "Target: 16-bit real-mode DOS MZ EXE (OpenWatcom)\r\n"
-        "Validation: MZ structural preflight; DOS runtime NOT tested\r\n"
+        "Validation: MZ structural preflight; physical DOS runtime NOT tested\r\n"
     ).encode("ascii")
     members = {
         "WHPPROBE/WHPPROBE.EXE": binary,
         "WHPPROBE/README.TXT": readme,
         "WHPPROBE/BUILD.TXT": manifest,
+        "WHPPROBE/LICENSE.TXT": (Path(__file__).resolve().parents[1] / "LICENSE").read_bytes(),
     }
     stem = f"WHPPROBE-{source_sha[:12]}"
     tgz = output_dir / f"{stem}.tgz"
@@ -94,7 +99,7 @@ def main() -> int:
         tgz, zip_path = package(args.exe, args.output_dir, args.source_sha, args.watcom_sha)
     except (OSError, ValueError, tarfile.TarError, zipfile.BadZipFile) as exc:
         parser.error(str(exc))
-    print(f"WHP-Drivers: packaged {tgz.name} and {zip_path.name} (DOS runtime NOT tested)")
+    print(f"WHP-Drivers: packaged {tgz.name} and {zip_path.name} (physical DOS runtime NOT tested)")
     return 0
 
 

@@ -71,11 +71,27 @@ checks out the pinned OpenWatcom gitlink, bootstraps its 16-bit compiler,
 runs the host-only DOS regressions, builds `WHPPROBE.EXE` using the existing
 `dos-probe-build` target, and verifies its MZ structure. It publishes
 `WHPPROBE-<commit12>.tgz` and `WHPPROBE-<commit12>.zip` in one short-lived
-GitHub Actions artifact. Both formats include the identical 16-bit
+GitHub Actions artifact and, for successful WHPPROBE builds on main, an
+immutable-by-policy GitHub prerelease. Both formats include the identical 16-bit
 `WHPPROBE.EXE`, DOS-compatible `README.TXT`, and `BUILD.TXT` with the
-exact repository and OpenWatcom commit IDs and executable SHA-256.
+exact repository and OpenWatcom commit IDs and executable SHA-256, plus
+the project license in `LICENSE.TXT`.
 `SHA256SUMS` accompanies the two archives outside them. The `.tgz`
 suffix is the conventional shorter form of `.tar.gz`.
+
+Download published packages from the [repository Releases](https://github.com/retrochristian5000/WHP-Drivers/releases)
+page. Each release tag is `whpprobe-<full source SHA>`; the two archives
+and SHA256SUMS are released together after independent validation of
+archive membership, checksums, MZ structure, source/Watcom pins and
+license text. No binary is committed to main and CI does not rebuild the
+executable for publication. The release job uses only the artifact from
+the same workflow run; its job-scoped token may write release contents,
+while ordinary build steps remain read-only. Reruns verify existing
+assets, complete matching partial drafts and refuse to overwrite a
+published artifact or move a tag. The releases are experimental
+prereleases, not stable driver installations. A later unrelated display
+test failure cannot invalidate an already validated WHPPROBE archive.
+Cancelled runs do not publish.
 
 #### Incremental CI toolchain reuse
 
@@ -135,8 +151,9 @@ The built-in packager uses Python standard-library TAR/GZIP/ZIP writers;
 it refuses invalid MZ binaries and symlinked executable inputs and uses
 stable archive metadata. Run its synthetic regression without any compiler:
 `./build test-dos-packages`. Packaging tests do **not** prove successful
-OpenWatcom linking or DOS execution. CI never installs or runs the DOS
-executable on the Ubuntu host; real DOS and physical hardware remain untested.
+OpenWatcom linking or DOS execution. CI runs linked functions in a simulated 16-bit BIOS/DOS environment; it
+never installs the executable on the host. Real DOS boot and physical
+hardware remain untested.
 
 #### COM1-COM4 serial-port evidence
 

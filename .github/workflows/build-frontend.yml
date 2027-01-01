@@ -56,6 +56,8 @@ on:
       - tests/test_dos_mz.py
       - tests/test_dos_packages.py
       - tools/package_dos_probe.py
+      - tools/publish_dos_probe.py
+      - LICENSE
   pull_request:
     paths:
       - build.sh
@@ -111,6 +113,8 @@ on:
       - tests/test_dos_mz.py
       - tests/test_dos_packages.py
       - tools/package_dos_probe.py
+      - tools/publish_dos_probe.py
+      - LICENSE
   workflow_dispatch:
 
 permissions:
