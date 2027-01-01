@@ -45,6 +45,22 @@ def expect(condition, message):
 class Kernel:
     """The few kernel routines the skeleton imports, plus a fake bus driver."""
 
+    # Name: (stack words, in registers, caller cleans the stack)
+    routines = {
+        "IofCallDriver": (0, True, False),
+        "IofCompleteRequest": (0, True, False),
+        "memcpy": (3, False, True),
+        "IoAttachDeviceToDeviceStack": (2, False, False),
+        "IoCreateDevice": (7, False, False),
+        "IoDeleteDevice": (1, False, False),
+        "IoDetachDevice": (1, False, False),
+        "KeInitializeEvent": (3, False, False),
+        "KeSetEvent": (3, False, False),
+        "KeWaitForSingleObject": (5, False, False),
+        "PoCallDriver": (2, False, False),
+        "PoStartNextPowerIrp": (1, False, False),
+    }
+
     def __init__(self, image: bytes, base: int):
         self.uc = Uc(UC_ARCH_X86, UC_MODE_32)
         self.uc.mem_map(STUBS, 0x1000)
@@ -132,20 +148,7 @@ class Kernel:
         esp = uc.reg_read(UC_X86_REG_ESP)
         back = self.r32(esp)
         fast = (uc.reg_read(UC_X86_REG_ECX), uc.reg_read(UC_X86_REG_EDX))
-        count, is_fast, is_cdecl = {
-            "IofCallDriver": (0, True, False),
-            "IofCompleteRequest": (0, True, False),
-            "memcpy": (3, False, True),
-            "IoAttachDeviceToDeviceStack": (2, False, False),
-            "IoCreateDevice": (7, False, False),
-            "IoDeleteDevice": (1, False, False),
-            "IoDetachDevice": (1, False, False),
-            "KeInitializeEvent": (3, False, False),
-            "KeSetEvent": (3, False, False),
-            "KeWaitForSingleObject": (5, False, False),
-            "PoCallDriver": (2, False, False),
-            "PoStartNextPowerIrp": (1, False, False),
-        }[name]
+        count, is_fast, is_cdecl = self.routines[name]
         args = fast if is_fast else [self.r32(esp + 4 + 4 * i) for i in range(count)]
         # The caller-saved registers really are lost across kernel calls.
         result = getattr(self, name)(*args)

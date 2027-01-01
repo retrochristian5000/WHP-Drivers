@@ -310,50 +310,116 @@ test_wdm() {
         die "WDM Plug and Play rules host compilation failed"
     "$out_dir/wdm-pnp-core-host-test" ||
         die "WDM Plug and Play rules regression failed"
+    cc -std=c89 -pedantic -Wall -Wextra -Werror \
+        -I"$root/drivers/display/radeon_hd_6410d" -I"$root/drivers/wdm/radeon" \
+        "$root/drivers/display/radeon_hd_6410d/r3d_survey.c" \
+        "$root/drivers/wdm/radeon/report.c" "$root/tests/wdm-radeon-survey.c" \
+        -o "$out_dir/wdm-radeon-survey-host-test" ||
+        die "Radeon register survey host compilation failed"
+    "$out_dir/wdm-radeon-survey-host-test" || die "Radeon register survey regression failed"
     python3 "$root/tools/verify_wdm_inf.py" ||
         die "WDM skeleton INF safety verification failed"
     python3 -m unittest discover -s "$root/tests" -p 'test_wdm_*.py' ||
         die "WDM skeleton INF/image regressions failed"
 }
 
-# Link the WDM skeleton as a real i386 .SYS. It is never loaded here.
+# Compile one file for a 32-bit kernel: wdm_unit <object> <source> [option...]
+wdm_unit() {
+    unit_object=$1
+    unit_source=$2
+    shift 2
+    "$bin_dir/clang" --target=i386-pc-windows-msvc \
+        -std=c11 -march=pentium -mno-mmx -mno-sse -Os \
+        -ffreestanding -fno-stack-protector -Wall -Wextra -Werror \
+        -isystem "$water_inc" -isystem "$water_inc/msvcrt" \
+        -I"$root/drivers/wdm/skeleton" "$@" -c "$unit_source" -o "$out_dir/$unit_object" ||
+        die "WDM compilation failed: ${unit_source##*/}"
+}
+
+# Import library for one .def file: wdm_imports <library> <def file>
+wdm_imports() {
+    # llvm-ar becomes llvm-dlltool when called by that name.
+    ln -sf "$bin_dir/llvm-ar" "$out_dir/llvm-dlltool"
+    "$out_dir/llvm-dlltool" -m i386 -k -d "$2" -l "$out_dir/$1" ||
+        die "WDM kernel import library creation failed"
+}
+
+# Link a real i386 .SYS and check it: wdm_link <name> "<def files>" <object>...
 # Windows 98 maps a driver as it lies on disk, so both alignments must match.
+wdm_link() {
+    link_name=$1
+    link_defs=$2
+    shift 2
+    (
+        cd "$out_dir"
+        "$bin_dir/lld-link" /nologo /driver /subsystem:native,5.01 \
+            /osversion:4.10 /entry:DriverEntry@8 /nodefaultlib /machine:x86 \
+            /safeseh:no /base:0x10000 /align:32 /filealign:32 /release \
+            "/out:$link_name.SYS" "$@"
+    ) || die "WDM link failed: $link_name.SYS"
+    # shellcheck disable=SC2086 # the .def paths are this repo's own
+    (cd "$root/drivers/wdm" &&
+        python3 "$root/tools/verify_wdm_sys.py" "$out_dir/$link_name.SYS" $link_defs) ||
+        die "WDM image rejected: $link_name.SYS"
+    if "$bin_dir/llvm-objdump" -d "$out_dir/$link_name.SYS" |
+        grep -Eq '%(xmm|mm|st)'; then
+        die "$link_name.SYS uses floating-point, MMX or SSE registers"
+    fi
+}
+
+# Give Windows Setup the CR/LF line endings of its own INF files.
+wdm_inf() {
+    awk '{ printf "%s\r\n", $0 }' "$root/packaging/wdm/$1" > "$out_dir/$1" ||
+        die "WDM INF copy failed: $1"
+}
+
+# Build the WDM skeleton and the Radeon register reader. Never loaded here.
 smoke_wdm() {
     check_tools
     check_water_revision
     [ -f "$water_inc/ddk/wdm.h" ] || die "pinned Water lacks ddk/wdm.h"
     test_wdm
     wdm_dir="$root/drivers/wdm/skeleton"
-    for unit in driver pnp_core; do
-        "$bin_dir/clang" --target=i386-pc-windows-msvc \
-            -std=c11 -march=pentium -mno-mmx -mno-sse -Os \
-            -ffreestanding -fno-stack-protector -Wall -Wextra -Werror \
-            -isystem "$water_inc" -isystem "$water_inc/msvcrt" -c \
-            "$wdm_dir/$unit.c" -o "$out_dir/whpwdm-$unit.obj" ||
-            die "WDM skeleton compilation failed: $unit.c"
+    wdm_unit whpwdm-driver.obj "$wdm_dir/driver.c"
+    wdm_unit whpwdm-pnp_core.obj "$wdm_dir/pnp_core.c"
+    wdm_imports whpwdm-ntoskrnl.lib "$wdm_dir/ntoskrnl.def"
+    wdm_link WHPWDM "" whpwdm-driver.obj whpwdm-pnp_core.obj whpwdm-ntoskrnl.lib
+    wdm_inf WHPWDM.INF
+
+    gpu_dir="$root/drivers/display/radeon_hd_6410d"
+    radeon_dir="$root/drivers/wdm/radeon"
+    wdm_unit whpr3d-driver.obj "$wdm_dir/driver.c" '-DWHP_WDM_NAME=L"WHPR3D"'
+    for unit in "$gpu_dir/pci_id.c" "$gpu_dir/r3d_survey.c" \
+        "$radeon_dir/survey.c" "$radeon_dir/pci_9x.c" "$radeon_dir/pci_nt.c"; do
+        unit_name=${unit##*/}
+        wdm_unit "whpr3d-${unit_name%.c}.obj" "$unit" -I"$gpu_dir" -I"$radeon_dir"
     done
-    # llvm-ar becomes llvm-dlltool when called by that name.
-    ln -sf "$bin_dir/llvm-ar" "$out_dir/llvm-dlltool"
-    "$out_dir/llvm-dlltool" -m i386 -k -d "$wdm_dir/ntoskrnl.def" \
-        -l "$out_dir/whpwdm-ntoskrnl.lib" ||
-        die "WDM kernel import library creation failed"
-    "$bin_dir/lld-link" /nologo /driver /subsystem:native,5.01 \
-        /osversion:4.10 /entry:DriverEntry@8 /nodefaultlib /machine:x86 \
-        /safeseh:no /base:0x10000 /align:32 /filealign:32 /release \
-        "/out:$out_dir/WHPWDM.SYS" \
-        "$out_dir/whpwdm-driver.obj" "$out_dir/whpwdm-pnp_core.obj" \
-        "$out_dir/whpwdm-ntoskrnl.lib" ||
-        die "WDM skeleton link failed"
-    python3 "$root/tools/verify_wdm_sys.py" "$out_dir/WHPWDM.SYS" ||
-        die "WDM skeleton image rejected"
-    if "$bin_dir/llvm-objdump" -d "$out_dir/WHPWDM.SYS" |
-        grep -Eq '%(xmm|mm|st)'; then
-        die "WDM skeleton uses floating-point, MMX or SSE registers"
-    fi
-    # Give Windows Setup the CR/LF line endings of its own INF files.
-    awk '{ printf "%s\r\n", $0 }' "$root/packaging/wdm/WHPWDM.INF" \
-        > "$out_dir/WHPWDM.INF" || die "WDM INF copy failed"
-    printf '%s\n' "WHP-Drivers: WDM skeleton built (test only; NOT loaded by Windows)"
+    wdm_imports whpr3d-ntoskrnl.lib "$radeon_dir/ntoskrnl.def"
+    wdm_imports whpr3d-hal.lib "$radeon_dir/hal.def"
+    set -- whpr3d-driver.obj whpwdm-pnp_core.obj whpr3d-pci_id.obj \
+        whpr3d-r3d_survey.obj whpr3d-survey.obj whpwdm-ntoskrnl.lib whpr3d-ntoskrnl.lib
+    wdm_link WHPR3D "radeon/ntoskrnl.def" "$@" whpr3d-pci_9x.obj
+    wdm_link WHPR3DNT "radeon/ntoskrnl.def radeon/hal.def" "$@" whpr3d-pci_nt.obj whpr3d-hal.lib
+    wdm_inf WHPR3D.INF
+    printf '%s\n' "WHP-Drivers: WDM skeleton and Radeon reader built (test only; NOT loaded by Windows)"
+}
+
+# The program that asks the Radeon register reader and writes RADEON.TXT.
+build_r3dread() {
+    need "${mingw}gcc"
+    need python3
+    out_dir="$build_dir/whp-tests"
+    mkdir -p "$out_dir"
+    "${mingw}gcc" -std=c99 -march=pentium -Os -Wall -Wextra -Werror -ffreestanding \
+        -fno-stack-protector -fno-asynchronous-unwind-tables -nostdlib -s \
+        -Wl,--entry,_start,--subsystem,console:4.10,--major-os-version,4,--minor-os-version,10 \
+        -Wl,--disable-dynamicbase,--disable-nxcompat,--disable-reloc-section \
+        -I"$root/drivers/display/radeon_hd_6410d" -I"$root/drivers/wdm/radeon" \
+        "$root/drivers/wdm/radeon/r3dread.c" "$root/drivers/wdm/radeon/report.c" \
+        "$root/drivers/display/radeon_hd_6410d/r3d_survey.c" \
+        -lkernel32 -o "$out_dir/R3DREAD.EXE" || die "R3DREAD.EXE build failed"
+    python3 "$root/tools/verify_win9x_dll.py" "$out_dir/R3DREAD.EXE" ||
+        die "R3DREAD.EXE rejected"
 }
 
 # Windows 98 SE display checks that need no Windows or compiler.
@@ -605,7 +671,29 @@ test_wdm_emulated() {
         die "test-wdm-emulated needs the unicorn Python package"
     [ -f "$build_dir/whp-tests/WHPWDM.SYS" ] ||
         die "build the skeleton first: ./build smoke-wdm"
-    python3 "$root/tests/wdm_emulate.py" "$build_dir/whp-tests/WHPWDM.SYS"
+    python3 "$root/tests/wdm_emulate.py" "$build_dir/whp-tests/WHPWDM.SYS" &&
+        python3 "$root/tests/wdm_radeon_emulate.py" "$build_dir/whp-tests/WHPR3D.SYS" \
+            "$build_dir/whp-tests/WHPR3DNT.SYS" || die "emulated WDM test failed"
+}
+
+# Opt-in: install the real reader files under Wine's own driver system.
+test_wdm_wine() {
+    need wine
+    build_r3dread
+    [ -f "$out_dir/WHPR3DNT.SYS" ] || die "build the drivers first: ./build smoke-wdm"
+    run_dir="$out_dir/wdm-wine"
+    rm -rf "$run_dir"
+    mkdir -p "$run_dir"
+    "${mingw}gcc" -O1 -Wall -Wextra -Werror -static-libgcc \
+        "$root/tests/wdm-wine-reader.c" -o "$run_dir/wine-test.exe" -lsetupapi -lnewdev ||
+        die "Wine driver test compilation failed"
+    cp "$out_dir/WHPR3D.INF" "$out_dir/WHPR3D.SYS" "$out_dir/WHPR3DNT.SYS" \
+        "$out_dir/R3DREAD.EXE" "$run_dir/"
+    (
+        cd "$run_dir"
+        WINEPREFIX="$run_dir/wine" WINEDEBUG=-all WINEDLLOVERRIDES=mscoree,mshtml= \
+            wine wine-test.exe
+    ) || die "Wine driver test failed"
 }
 
 # 3D engine skeleton against a simulated engine. No GPU, no firmware needed.
@@ -1761,10 +1849,12 @@ case "${1:-}" in
     test-radeon-3d) test_radeon_3d ;;
     test-radeon-3d-draw-linux) shift; test_radeon_3d_draw_linux "$@" ;;
     test-radeon-3d-linux) shift; test_radeon_3d_linux "$@" ;;
+    build-r3dread) build_r3dread ;;
     smoke-wdm) smoke_wdm ;;
     test-common) test_common ;;
     test-wdm) test_wdm ;;
     test-wdm-emulated) test_wdm_emulated ;;
+    test-wdm-wine) test_wdm_wine ;;
     test-win98se-display) test_win98se_display ;;
     win98se-display-build) build_win98se_display ;;
     test-win9x-ddraw) test_win9x_ddraw ;;
@@ -1810,5 +1900,5 @@ case "${1:-}" in
         cd "$root"
         exec python3 -m unittest discover -s tests -p 'test_vxd_format.py'
         ;;
-    *) printf 'Usage: %s {bootstrap|bootstrap-watcom|display-win16-check|display-ddk-check|audio-win16-check|audio-ddk-check|llvm-ndis31-abi-check|llvm-ndis31-core-audit|test-ndis31-llvm|ndis31-ddk-check|ndis31-adapter-check|test-ndis31-adapter|ndis31-ddk-inventory|ndis31-link-inventory|ndis31-link-audit|test-ndis31-libs|test-ndis31-audit|minivdd-check|check|smoke|smoke-vxd|smoke-radeon6410d|test-radeon-3d|test-radeon-3d-draw-linux|test-radeon-3d-linux|smoke-wdm|test-common|test-wdm|test-wdm-emulated|test-win98se-display|win98se-display-build|test-win9x-ddraw|smoke-hda|test-hda-probe|test-hda-water|smoke-rtl8111e|test-rtl8111e-pci-snapshot|test-rtl8111e-win98se-pnp|test-rtl8111e-ndis50-ethernet|test-pci95-bridge|test-amd12-pcie-topology|test-pci-dos-memory|test-pci95-bios-read|test-pci-config-registers|test-dos-acpi-scan|test-dos-vesa-report|test-probe-menu|test-probe-scope|test-dos-memory-survey|test-dos-version|test-dos-legacy-bios|test-fch-sata-identity|test-pci-piix3-ide|test-usb-pci-hci|test-brother-mfc290c|build-brother-mfc290c-macos|probe-brother-mfc290c-macos|probe-system-macos|test-dos-mz|dos-probe-build|dos-pci-build|inf-check|rtl8111e-inf-check|watcom-check|watcom-smoke-vxd|test-le|verify-vxd <file>|test-format}\n' "$0" >&2; exit 2 ;;
+    *) printf 'Usage: %s {bootstrap|bootstrap-watcom|display-win16-check|display-ddk-check|audio-win16-check|audio-ddk-check|llvm-ndis31-abi-check|llvm-ndis31-core-audit|test-ndis31-llvm|ndis31-ddk-check|ndis31-adapter-check|test-ndis31-adapter|ndis31-ddk-inventory|ndis31-link-inventory|ndis31-link-audit|test-ndis31-libs|test-ndis31-audit|minivdd-check|check|smoke|smoke-vxd|smoke-radeon6410d|test-radeon-3d|test-radeon-3d-draw-linux|test-radeon-3d-linux|build-r3dread|smoke-wdm|test-common|test-wdm|test-wdm-emulated|test-wdm-wine|test-win98se-display|win98se-display-build|test-win9x-ddraw|smoke-hda|test-hda-probe|test-hda-water|smoke-rtl8111e|test-rtl8111e-pci-snapshot|test-rtl8111e-win98se-pnp|test-rtl8111e-ndis50-ethernet|test-pci95-bridge|test-amd12-pcie-topology|test-pci-dos-memory|test-pci95-bios-read|test-pci-config-registers|test-dos-acpi-scan|test-dos-vesa-report|test-probe-menu|test-probe-scope|test-dos-memory-survey|test-dos-version|test-dos-legacy-bios|test-fch-sata-identity|test-pci-piix3-ide|test-usb-pci-hci|test-brother-mfc290c|build-brother-mfc290c-macos|probe-brother-mfc290c-macos|probe-system-macos|test-dos-mz|dos-probe-build|dos-pci-build|inf-check|rtl8111e-inf-check|watcom-check|watcom-smoke-vxd|test-le|verify-vxd <file>|test-format}\n' "$0" >&2; exit 2 ;;
 esac

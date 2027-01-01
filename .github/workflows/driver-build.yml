@@ -84,6 +84,8 @@ jobs:
           test -s "$output/rtl8111e-ndis50-ethernet.obj"
           test -s "$output/hda-probe.obj"
           test -s "$output/radeon6410d-pci-id.obj"
+          test -s "$output/WHPR3D.SYS"
+          test -s "$output/WHPR3DNT.SYS"
           test -s "$output/WHPWDM.SYS"
           sh ./build.sh verify-vxd "$output/WHPTEST.VXD"
           {
@@ -102,6 +104,9 @@ jobs:
           path: |
             .build/llvm-native/whp-tests/*.obj
             .build/llvm-native/whp-tests/*.VXD
+            .build/llvm-native/whp-tests/WHPR3D.SYS
+            .build/llvm-native/whp-tests/WHPR3DNT.SYS
+            .build/llvm-native/whp-tests/WHPR3D.INF
             .build/llvm-native/whp-tests/WHPWDM.SYS
             .build/llvm-native/whp-tests/WHPWDM.INF
             .build/llvm-native/whp-tests/BUILD-MANIFEST.txt

@@ -1,0 +1,57 @@
+; WHP Radeon register reader - TEST ONLY. Try it in a virtual machine first.
+; STATUS: never yet loaded by a real Windows 98 SE, Me, 2000 or XP.
+; Installs a virtual device through Add New Hardware. *WHP0002 is a made-up
+; test ID: no PCI ID is matched, so the display driver keeps the Radeon. The
+; driver finds the card by itself and only reads it.
+; Windows 95 RTM has no WDM loader. Do not use this file there.
+; This is NOT a display driver.
+
+[Version]
+Signature="$CHICAGO$"
+Class=System
+ClassGuid={4d36e97d-e325-11ce-bfc1-08002be10318}
+Provider=%WHP%
+DriverVer=12/31/2026,0.1.0.0
+
+[DestinationDirs]
+DefaultDestDir=10,system32\drivers
+
+[SourceDisksNames]
+1=%Disk%,,0
+
+[SourceDisksFiles]
+WHPR3D.SYS=1
+WHPR3DNT.SYS=1
+
+[Manufacturer]
+%WHP%=WHP.Models
+
+[WHP.Models]
+%Device%=WHPR3D,*WHP0002
+
+; Windows 98 SE and Me: NTKERN loads the driver named by NTMPDriver.
+[WHPR3D]
+CopyFiles=@WHPR3D.SYS
+AddReg=WHPR3D.Reg
+
+[WHPR3D.Reg]
+HKR,,DevLoader,,*ntkern
+HKR,,NTMPDriver,,WHPR3D.SYS
+
+; 32-bit Windows 2000 and XP: a demand-start service, and a file of its own.
+[WHPR3D.NTx86]
+CopyFiles=@WHPR3DNT.SYS
+
+[WHPR3D.NTx86.Services]
+AddService=WHPR3D,0x00000002,WHPR3D.Service
+
+[WHPR3D.Service]
+ServiceType=1
+StartType=3
+ErrorControl=1
+ServiceBinary=%10%\system32\drivers\WHPR3DNT.SYS
+
+[Strings]
+WHP="WHP-Drivers (test only)"
+Disk="WHP Radeon reader test disk"
+Device="WHP Radeon register reader (test only)"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Structural checks for the two 32-bit DirectDraw DLLs of the Win9x driver.
+"""Structural checks for the 32-bit programs and DLLs made for Windows 98 SE.
 
 Passing means the files have the shape Windows 98 SE needs. It is not evidence
 that any Windows version has loaded them.
@@ -19,6 +19,10 @@ BOTH = """CloseHandle CreateDirectoryA CreateFileA DeleteFileA
     WriteFile""".split()
 # Reviewed by hand. A new import needs a check that Windows 98 SE has it.
 ALLOWED = {
+    "r3dread.exe": {
+        "KERNEL32.DLL": {"CloseHandle", "CreateFileA", "DeviceIoControl",
+                         "ExitProcess", "GetStdHandle", "WriteFile", "lstrlenA"},
+    },
     "vmhal9x.dll": {
         "KERNEL32.DLL": set(BOTH) | {
             "GetExitCodeProcess", "GetModuleHandleA", "GetProcAddress",
@@ -36,6 +40,7 @@ ALLOWED = {
     },
 }
 EXPORTS = {
+    "r3dread.exe": set(),
     "vmhal9x.dll": {"DriverInit"},
     "vmdisp9x.dll": {
         "FBHDA_DD_surface_delete", "FBHDA_DD_surface_get",
@@ -74,8 +79,9 @@ def _check(data: bytes, name: str) -> dict[str, int]:
     opt = pe + 24
     if machine != 0x14C or struct.unpack_from("<H", data, opt)[0] != 0x10B:
         raise DllError("not a 32-bit x86 image")
-    if not flags & 0x2000:
-        raise DllError("not a DLL")
+    program = name.endswith(".exe")
+    if bool(flags & 0x2000) == program:
+        raise DllError("not a program" if program else "not a DLL")
     base = struct.unpack_from("<I", data, opt + 28)[0]
     if struct.unpack_from("<HH", data, opt + 48) > (4, 10):
         raise DllError("needs a Windows version later than 98")
@@ -112,13 +118,15 @@ def _check(data: bytes, name: str) -> dict[str, int]:
         raise DllError("load address is outside the program area")
 
     export_rva, _, import_rva = struct.unpack_from("<III", data, opt + 96)
-    if not export_rva or not import_rva:
+    if not import_rva or not (export_rva or program):
         raise DllError("missing export or import table")
-    table = offset(export_rva)
-    names_count = struct.unpack_from("<I", data, table + 24)[0]
-    names_at = offset(struct.unpack_from("<I", data, table + 32)[0])
-    exports = {string(struct.unpack_from("<I", data, names_at + 4 * i)[0])
-               for i in range(names_count)}
+    exports: set[str] = set()
+    if export_rva:
+        table = offset(export_rva)
+        names_count = struct.unpack_from("<I", data, table + 24)[0]
+        names_at = offset(struct.unpack_from("<I", data, table + 32)[0])
+        exports = {string(struct.unpack_from("<I", data, names_at + 4 * i)[0])
+                   for i in range(names_count)}
     missing = sorted(EXPORTS[name] - exports)
     if missing:
         raise DllError("missing exports: " + ", ".join(missing))

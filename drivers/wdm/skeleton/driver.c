@@ -1,7 +1,8 @@
 /* WHP WDM skeleton: a function driver that starts, stops and unloads cleanly.
  *
  * It touches no hardware: no ports, memory, interrupts, DMA or PCI
- * configuration. Copy it to begin a sound, USB or similar driver.
+ * configuration. Copy it to begin a sound, USB or similar driver, or link it
+ * unchanged and add whp_wdm_control.h, as drivers/wdm/radeon does.
  * It is NOT a display driver; see documentation/wdm-skeleton.md.
  *
  * Rules kept here so that one file can run on Windows 98 SE and on NT:
@@ -18,6 +19,9 @@
 #include <ddk/wdm.h>
 
 #include "pnp_core.h"
+#ifdef WHP_WDM_NAME
+#include "whp_wdm_control.h"
+#endif
 
 /* The kernels export the fastcall forms; WDM's IoCallDriver is a macro. */
 NTSTATUS __fastcall IofCallDriver(DEVICE_OBJECT *device, IRP *irp);
@@ -51,6 +55,18 @@ static int request_begin(struct whp_wdm_device *dev)
     request_end(dev);
     return 0;
 }
+
+#ifdef WHP_WDM_NAME
+/* Counted strings, built here so that no routine has to be imported. */
+static WCHAR device_name[] = L"\\Device\\" WHP_WDM_NAME;
+static WCHAR link_name[] = L"\\DosDevices\\" WHP_WDM_NAME;
+#define COUNTED(text) {sizeof(text) - sizeof(WCHAR), sizeof(text), text}
+static UNICODE_STRING device_string = COUNTED(device_name);
+static UNICODE_STRING link_string = COUNTED(link_name);
+#define DEVICE_NAME (&device_string)
+#else
+#define DEVICE_NAME NULL
+#endif
 
 static NTSTATUS complete(IRP *irp, NTSTATUS status)
 {
@@ -100,6 +116,9 @@ static NTSTATUS remove_device(struct whp_wdm_device *dev, IRP *irp)
 
     irp->IoStatus.Status = STATUS_SUCCESS;
     status = pass_down(dev, irp);
+#ifdef WHP_WDM_NAME
+    IoDeleteSymbolicLink(&link_string);
+#endif
     IoDetachDevice(lower);
     IoDeleteDevice(self);
     return status;
@@ -208,6 +227,31 @@ static NTSTATUS WINAPI dispatch_open_close(DEVICE_OBJECT *device, IRP *irp)
     return complete(irp, STATUS_SUCCESS);
 }
 
+#ifdef WHP_WDM_NAME
+static NTSTATUS WINAPI dispatch_control(DEVICE_OBJECT *device, IRP *irp)
+{
+    struct whp_wdm_device *dev = device->DeviceExtension;
+    IO_STACK_LOCATION *slot = IoGetCurrentIrpStackLocation(irp);
+    NTSTATUS status = STATUS_DEVICE_NOT_READY;
+    ULONG used = 0;
+
+    irp->IoStatus.Information = 0;
+    if (!request_begin(dev))
+        return complete(irp, STATUS_DELETE_PENDING);
+    if (slot->Parameters.DeviceIoControl.IoControlCode & 3)
+        status = STATUS_INVALID_DEVICE_REQUEST; /* copied buffers only */
+    else if (whp_wdm_pnp_accepts_io(&dev->pnp))
+        status = whp_wdm_control(slot->Parameters.DeviceIoControl.IoControlCode,
+                                 irp->AssociatedIrp.SystemBuffer,
+                                 slot->Parameters.DeviceIoControl.OutputBufferLength,
+                                 &used);
+    irp->IoStatus.Information = used;
+    status = complete(irp, status);
+    request_end(dev);
+    return status;
+}
+#endif
+
 static NTSTATUS WINAPI dispatch_unsupported(DEVICE_OBJECT *device, IRP *irp)
 {
     (void)device;
@@ -221,7 +265,7 @@ static NTSTATUS WINAPI add_device(DRIVER_OBJECT *driver, DEVICE_OBJECT *physical
     DEVICE_OBJECT *self;
     NTSTATUS status;
 
-    status = IoCreateDevice(driver, sizeof(*dev), NULL, FILE_DEVICE_UNKNOWN,
+    status = IoCreateDevice(driver, sizeof(*dev), DEVICE_NAME, FILE_DEVICE_UNKNOWN,
                             0, FALSE, &self);
     if (!NT_SUCCESS(status))
         return status;
@@ -236,6 +280,14 @@ static NTSTATUS WINAPI add_device(DRIVER_OBJECT *driver, DEVICE_OBJECT *physical
         IoDeleteDevice(self);
         return STATUS_NO_SUCH_DEVICE;
     }
+#ifdef WHP_WDM_NAME
+    status = IoCreateSymbolicLink(&link_string, &device_string);
+    if (!NT_SUCCESS(status)) {
+        IoDetachDevice(dev->lower);
+        IoDeleteDevice(self);
+        return status;
+    }
+#endif
     self->Flags |= dev->lower->Flags &
                    (DO_BUFFERED_IO | DO_DIRECT_IO | DO_POWER_PAGABLE);
     self->Flags &= ~DO_DEVICE_INITIALIZING;
@@ -257,6 +309,9 @@ NTSTATUS WINAPI DriverEntry(DRIVER_OBJECT *driver, UNICODE_STRING *registry_path
     driver->MajorFunction[IRP_MJ_CREATE] = dispatch_open_close;
     driver->MajorFunction[IRP_MJ_CLEANUP] = dispatch_open_close;
     driver->MajorFunction[IRP_MJ_CLOSE] = dispatch_open_close;
+#ifdef WHP_WDM_NAME
+    driver->MajorFunction[IRP_MJ_DEVICE_CONTROL] = dispatch_control;
+#endif
     driver->MajorFunction[IRP_MJ_PNP] = dispatch_pnp;
     driver->MajorFunction[IRP_MJ_POWER] = dispatch_power;
     driver->MajorFunction[IRP_MJ_SYSTEM_CONTROL] = dispatch_system_control;

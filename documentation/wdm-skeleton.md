@@ -4,14 +4,16 @@ A small Windows Driver Model (WDM) driver to copy when starting a new driver.
 It starts, stops and unloads, and touches no hardware.
 
 **Status (2026-12-31):** builds as a real 32-bit `.SYS` and passes simulated
-tests. **No Windows version has loaded it yet.**
+tests. **No Windows version has loaded it yet.** The
+[Radeon register reader](wdm-radeon.md) uses the same start and stop code, and
+Wine's separate driver system loads, starts and removes that one.
 
 ## Where WDM helps
 
 | Driver type | Use this skeleton? | Reason |
 | --- | --- | --- |
 | Audio (HDA) | Partly | WDM audio drivers normally plug into Microsoft's PortCls |
-| Display | **No** | Each Windows family has its own display model; see below |
+| Display | **No** | Each Windows family has its own display model; see below. A separate [helper that only reads the card](wdm-radeon.md) is possible |
 | Network (RTL8111E) | No | NDIS miniports have their own entry points |
 | Storage | No | Windows 98 loads disk drivers through IOS, not the WDM loader |
 | USB devices | Yes | USB drivers on Windows 98 must be WDM |
@@ -45,6 +47,7 @@ So the WDM skeleton does not replace the shared Windows 9x display driver in
 | --- | --- |
 | `drivers/wdm/skeleton/driver.c` | Windows glue: requests, power, add and remove |
 | `drivers/wdm/skeleton/ntoskrnl.def` | The only kernel routines it may import |
+| `drivers/wdm/skeleton/whp_wdm_control.h` | Optional: lets programs ask the driver something |
 | `drivers/wdm/skeleton/pnp_core.{c,h}` | Start/stop/remove rules, no OS calls |
 | `packaging/wdm/WHPWDM.INF` | Test-only setup for a virtual device |
 | `tools/verify_wdm_inf.py` | Refuses any change that could bind hardware |
@@ -61,7 +64,8 @@ So the WDM skeleton does not replace the shared Windows 9x display driver in
 
 Before adding hardware access, note two more findings from the ES1969 port:
 
-- PCI configuration requests to the bus driver did not work on 98 SE.
+- PCI configuration requests to the bus driver did not work on 98 SE. The port
+  uses the PCI ports instead, and so does `drivers/wdm/radeon/pci_9x.c`.
 - PortCls on 98 SE never ran the registered interrupt routine.
 
 ## Build and test

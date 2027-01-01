@@ -53,7 +53,8 @@ in the linked technical documentation rather than expanding this overview.
 | Windows 98 SE DirectX (games) | 2D DirectDraw built and picture-tested under Wine; no Direct3D hardware; not yet loaded by Windows | [DirectX support](documentation/directx.md) |
 | Windows 9x OpenGL (screen savers, games) | Driver no longer names a missing OpenGL driver, so Windows can use its own software OpenGL; not yet loaded by Windows | [OpenGL support](documentation/opengl.md) |
 | Windows 98 SE display driver (GDI) | Builds a `.DRV`/`.VXD` pair for QEMU's test card; not yet loaded by Windows; Radeon ID still disabled | [Display driver](documentation/win98se-display.md) |
-| WDM skeleton (Windows 98 SE, Me, 2000, XP) | Builds a test `.SYS`; simulated tests only, not yet loaded by Windows | [WDM skeleton](documentation/wdm-skeleton.md) |
+| WDM Radeon register reader (Windows 98 SE, Me, 2000, XP) | Reads 25 registers and never writes to the card; loaded and removed by Wine, not yet by Windows; no real Radeon read yet | [WDM and the Radeon](documentation/wdm-radeon.md) |
+| WDM skeleton (Windows 98 SE, Me, 2000, XP) | Builds a test `.SYS`; its start and stop code also ran under Wine, not yet under Windows | [WDM skeleton](documentation/wdm-skeleton.md) |
 | Pavilion p6-2310 USB controllers, SATA, AMD PCIe | Hardware-class inventory, not proof of an attached USB device or active RAID | [Pavilion hardware](documentation/readme-pavilion-hardware.md) |
 | DOS `WHPPROBE.EXE` | Opt-in OpenWatcom MZ build and firmware/PCI diagnostics; not a USB device driver | [DOS probe and packaging](documentation/readme-dos-probe.md) |
 | Holly2 MS-DOS platform driver | Source-built read-only `HOLLY2.SYS` and `HOLLYQ.COM`; simulated BIOS, not physical HP validation | [Holly2 driver](documentation/holly2-dos.md) |

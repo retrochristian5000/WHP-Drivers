@@ -1,0 +1,5 @@
+; Only WHPR3DNT.SYS, for Windows 2000 and XP, may import this. Windows 98 SE is
+; not known to have it, so the Windows 98 file must not name it.
+LIBRARY hal.dll
+EXPORTS
+    HalGetBusDataByOffset@24

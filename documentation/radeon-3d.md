@@ -17,6 +17,7 @@ real Radeon, and no driver calls it.** DirectX is still told that there is no
 | `r3d_regs.h` | The register and command numbers in use, from AMD's MIT-licensed Linux code |
 | `r3d_ring.c`, `r3d_ring.h` | The command ring: the queue between the processor and the 3D engine |
 | `r3d_start.c`, `r3d_start.h` | Checks, start-up, self-test, stop |
+| `r3d_survey.c`, `r3d_survey.h` | The registers to read first, and what stands out in them |
 | `r3d_tables.h` | The start-up values, generated from what Linux writes |
 
 One copy serves every OS. It is C89, it reaches the hardware only through three
@@ -138,8 +139,10 @@ during a call.
 
 ### Registers to read on the HP first
 
-The "registers seen" permit needs these from the real computer. No tool in this
-repo reads them yet.
+The "registers seen" permit needs these from the real computer. The
+[WDM register reader](wdm-radeon.md) reads them, and the two screens' settings,
+from inside Windows. It is untested on a real Radeon. `WHPPROBE` does not read
+them yet.
 
 | Register | Offset | Question it answers |
 | --- | --- | --- |
@@ -170,7 +173,7 @@ The driver checks all three before it writes anything.
 
 In the order the work has to happen:
 
-1. **Register survey.** A DOS tool that reads the registers listed above.
+1. **Register survey** on the HP, with the reader above or a DOS tool.
 2. **The rectangle on the real HP.** Everything after this builds on it.
 3. **Drawing on the desktop.** Filling and copying rectangles straight on the
    screen would speed up Windows itself, before any 3D. The desktop is stored
