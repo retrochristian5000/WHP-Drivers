@@ -198,6 +198,8 @@ enum r3d_fault r3d_start(struct r3d_device *d, const struct r3d_io *io,
     if (!r3d_ring_init(&d->ring, s->reserve, R3D_RING_WORDS)) return d->fault;
     d->fault = check_all(d, s, &place);
     if (d->fault != R3D_OK) return d->fault;
+    d->reserve = s->reserve;
+    d->place = place;
     if (!ring_memory_ok(s->reserve)) return d->fault = R3D_FAULT_RING_MEMORY;
 
     r3d_chip_set_up(d);

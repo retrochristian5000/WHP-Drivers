@@ -21,7 +21,7 @@ on:
       - drivers/display/radeon_hd_6410d/**
       - drivers/display/win9x/**
       - packaging/win98se/**
-      - tests/radeon-3d.c
+      - tests/radeon-3d*
       - tests/win9x-vesa-*.c
       - tests/test_win98se_display.py
       - tools/verify_win9x_dll.py
@@ -74,7 +74,7 @@ on:
       - drivers/display/radeon_hd_6410d/**
       - drivers/display/win9x/**
       - packaging/win98se/**
-      - tests/radeon-3d.c
+      - tests/radeon-3d*
       - tests/win9x-vesa-*.c
       - tests/test_win98se_display.py
       - tools/verify_win9x_dll.py

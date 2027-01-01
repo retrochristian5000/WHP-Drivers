@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "r3d_draw.h"
 #include "r3d_regs.h"
 #include "r3d_start.h"
 
@@ -29,6 +30,8 @@ static void check(int ok, const char *what)
     ++checks;
     if (!ok) { ++failures; printf("FAIL %s\n", what); }
 }
+
+#include "radeon-3d-draw.h"
 
 static int firmware_right(void)
 {
@@ -67,6 +70,12 @@ static int tables_right(void)
     return blocks == 9 && values == 1003;
 }
 
+static void config_register(uint32_t index, uint32_t value)
+{
+    reg[(0x8000 + index * 4 + (kind == WRONG_SPOT ? 4 : 0)) / 4] = value;
+    if (index == (0x8958 - 0x8000) / 4) state.primitive = value;
+}
+
 static void run_engine(void)
 {
     uint32_t size = 2u << (reg[R3D_CP_RB_CNTL / 4] & 63);
@@ -92,16 +101,18 @@ static void run_engine(void)
         if (op == 0x44 && body == 6 && word[0] == 1 && word[2] == 3 && word[3] == 0x10000)
             initialized = 1;
         else if (op == 0x68 && body == 2 && initialized)
-            reg[(0x8000 + word[0] * 4 + (kind == WRONG_SPOT ? 4 : 0)) / 4] = word[1];
+            config_register(word[0], word[1]);
+        else if (op == 0x68 && initialized && word[0] + body - 1 <= 0xB00)
+            for (i = 1; i < body; ++i) config_register(word[0] + i - 1, word[i]);
         else if (!initialized)
             ++bad_packets;
-        else if (op == 0x69)
-            context_writes += (int)body - 1;
-        else if (op == 0x12 && body == 1)
-            defaults_done = 1;
-        else if (op != 0x4A && op != 0x6F)
-            ++bad_packets;
+        else {
+            if (op == 0x69) context_writes += (int)body - 1;
+            if (op == 0x12) defaults_done = 1;
+            if (!drawing_command(op, word, body)) ++bad_packets;
+        }
     }
+    reg[R3D_CP_RB_RPTR / 4] = engine_read;
 }
 
 static uint32_t sim_read(void *context, uint32_t at)
@@ -146,6 +157,10 @@ static void sim_write(void *context, uint32_t at, uint32_t value)
     }
     if (at == R3D_CP_RB_RPTR_WR && (reg[R3D_CP_RB_CNTL / 4] & R3D_RB_RPTR_WR_ENA))
         engine_read = value;
+    if (at == R3D_HDP_MEM_COHERENCY_FLUSH && state.done) {
+        *state.done = state.done_value;
+        state.done = 0;
+    }
     if (at == R3D_CP_ME_CNTL || at == R3D_CP_RB_WPTR) run_engine();
 }
 
@@ -191,6 +206,11 @@ static struct r3d_setup fresh(void)
     memset(vram, 0xA5, sizeof(vram));
     memset(loaded_count, 0, sizeof(loaded_count));
     memset(cursor, 0, sizeof(cursor));
+    memset(&state, 0x5A, sizeof(state)); /* nothing useful is there by luck */
+    state.fresh = state.recording = state.pending_count = drawings = 0;
+    state.done = 0;
+    trouble = NO_TROUBLE;
+    refusal = "";
     engine_read = 77;
     in_reset = was_reset = initialized = writes = waits = bad_packets = 0;
     past_window = power_ran_first = context_writes = defaults_done = 0;
@@ -355,6 +375,63 @@ static void ring_rules(void)
     check(!r3d_ring_begin(&r, 3, 64) && r.broken, "impossible read position");
 }
 
+/* Only the picture that was drawn may differ from the plan. */
+static void drawing(void)
+{
+    struct r3d_setup s = fresh();
+    const uint32_t *source = vram + (RING_OFFSET + R3D_AT_SOURCE) / 4;
+    const uint32_t *target = vram + (RING_OFFSET + R3D_AT_TARGET) / 4;
+    uint32_t i, j, same = 1, outside = 1;
+    check(r3d_draw_test(&device) == R3D_FAULT_BAD_CALL, "drawing before start-up");
+    check(r3d_start(&device, &io, &s) == R3D_OK, "start before drawing");
+    check(r3d_draw_test(&device) == R3D_OK && !bad_packets, "rectangle drawn");
+    if (*refusal) printf("simulated engine refused: %s\n", refusal);
+    check(drawings == 1 && device.stage == R3D_RECTANGLE_TESTED, "drawn once");
+    for (i = 0; i < 4096; ++i) if (source[i] != r3d_test_pixel(i) || target[i] != source[i]) same = 0;
+    check(same, "all 4,096 pixels arrived");
+    for (i = 0; i < sizeof(vram) / 4; ++i)
+        if ((i < RING_OFFSET / 4 || i >= (RING_OFFSET + R3D_RESERVE) / 4) &&
+            vram[i] != 0xA5A5A5A5u) outside = 0;
+    check(outside, "drawing wrote outside the reserve");
+    for (i = 0, same = 0; i < 4096; ++i) {
+        if (r3d_test_pixel(i) == target[4096]) ++same; /* the blank color */
+        for (j = 0; j < 4; ++j) state.context[(r3d_test_pixel(i) >> (8 * j)) & 255] = 0xABCD;
+    }
+    for (i = 0; i < 256; ++i) if (state.context[i] != 0xABCD) ++same;
+    check(!same, "test picture uses every byte value and never the blank color");
+    check(!r3d_may_report_direct3d(&device), "3D reported after only a rectangle");
+    check(r3d_draw_test(&device) == R3D_FAULT_BAD_CALL &&
+          device.stage == R3D_RECTANGLE_TESTED, "drawing test runs once");
+    r3d_stop(&device);
+    check(r3d_draw_test(&device) == R3D_FAULT_BAD_CALL, "drawing after stop");
+}
+
+/* Commands that go around the end of the ring must still draw. */
+static void drawing_late(void)
+{
+    struct r3d_setup s = fresh();
+    int i;
+    r3d_start(&device, &io, &s);
+    for (i = 0; i < 1024 && device.ring.write != R3D_RING_WORDS - 48; ++i) {
+        r3d_ring_begin(&device.ring, 1, engine_read);
+        r3d_ring_word(&device.ring, R3D_PACKET_PAD);
+        r3d_submit(&device);
+    }
+    check(r3d_draw_test(&device) == R3D_OK && device.ring.write < 1024, "drawing across the ring end");
+}
+
+static void drawing_fails(enum draw_trouble bad, enum r3d_fault wanted, const char *what)
+{
+    struct r3d_setup s = fresh();
+    check(r3d_start(&device, &io, &s) == R3D_OK, "start before a bad drawing");
+    trouble = bad;
+    if (wanted == R3D_FAULT_PAGE_TABLES) reg[R3D_VM_CONTEXT0_CNTL / 4] = 1;
+    check(r3d_draw_test(&device) == wanted && device.fault == wanted, what);
+    check(wanted != R3D_FAULT_PAGE_TABLES || !drawings, "drew through page tables");
+    check((reg[R3D_CP_ME_CNTL / 4] & R3D_CP_HALT) == R3D_CP_HALT && device.stage == R3D_OFF &&
+          !r3d_may_report_direct3d(&device), "engine left running after a bad drawing");
+}
+
 int main(void)
 {
     make_file(pfp, sizeof(pfp), 0xC9A5B236u);
@@ -367,6 +444,15 @@ int main(void)
     late_failure(HUNG, R3D_FAULT_TIMEOUT, "engine hangs");
     late_failure(BAD_SCRATCH, R3D_FAULT_SCRATCH, "test register broken");
     late_failure(WRONG_SPOT, R3D_FAULT_TIMEOUT, "command changes the wrong register");
+    drawing();
+    drawing_late();
+    drawing_fails(DRAWS_NOTHING, R3D_FAULT_PIXELS, "nothing drawn");
+    drawing_fails(NEVER_DONE, R3D_FAULT_TIMEOUT, "drawing never ends");
+    drawing_fails(ONE_BIT_WRONG, R3D_FAULT_PIXELS, "one wrong bit");
+    drawing_fails(SPOILS_SOURCE, R3D_FAULT_STRAY_PIXELS, "source picture changed");
+    drawing_fails(STRAY_BEFORE, R3D_FAULT_STRAY_PIXELS, "pixel before the target");
+    drawing_fails(STRAY_AFTER, R3D_FAULT_STRAY_PIXELS, "pixel after the target");
+    drawing_fails(NO_TROUBLE, R3D_FAULT_PAGE_TABLES, "page tables in use");
     ring_rules();
     printf("%s: %d checks, %d failed (simulated engine)\n",
            failures ? "FAIL" : "PASS", checks, failures);

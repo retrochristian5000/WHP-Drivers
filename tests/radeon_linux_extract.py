@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
-"""Cut the start-up functions and tables the comparison test needs out of an
-unmodified Linux 6.12 drivers/gpu/drm/radeon folder. Prints C to stdout."""
+"""Cut the functions and tables the comparison tests need out of an unmodified
+Linux drivers/gpu/drm/radeon folder. Prints C to stdout.
+
+Linux 6.12 for the start-up. With "draw" as a second argument, Linux 3.10 for
+the rectangle copy, which later versions no longer have."""
 import re
 import sys
 from pathlib import Path
@@ -25,6 +28,15 @@ FUNCTIONS = {
                     "evergreen_cp_resume"],
 }
 
+DRAW_HEADERS = ["evergreend.h", "radeon_blit_common.h"]
+DRAW_TABLES = ["evergreen_default_state", "evergreen_vs", "evergreen_ps"]
+DRAW_FUNCTIONS = {
+    "evergreen_blit_kms.c": ["set_render_target", "cp_set_surface_sync", "set_shaders",
+                             "set_vtx_resource", "set_tex_resource", "set_scissors",
+                             "draw_auto", "set_default_state"],
+    "r600_blit_kms.c": ["int2float", "r600_blit_create_rect", "r600_kms_blit_copy"],
+}
+
 
 def block(text: str, start: str, end: str, name: str) -> str:
     found = re.search(start + r".*?^" + re.escape(end) + r"$", text, re.M | re.S)
@@ -33,8 +45,24 @@ def block(text: str, start: str, end: str, name: str) -> str:
     return found.group(0) + "\n"
 
 
+def draw(folder: Path) -> int:
+    for name in DRAW_HEADERS:
+        print((folder / name).read_text())
+    text = (folder / "evergreen_blit_shaders.c").read_text()
+    for name in DRAW_TABLES:
+        print(block(text, r"^const u32 " + name + r"\[", "};", name))
+    for source, names in DRAW_FUNCTIONS.items():
+        text = (folder / source).read_text()
+        for name in names:
+            print(block(text, r"^(?:static |__pure )?(?:void|unsigned|uint32_t)\s+" + name
+                        + r"\([^;{]*\)\s*^\{", "}", name))
+    return 0
+
+
 def main() -> int:
     folder = Path(sys.argv[1])
+    if sys.argv[2:] == ["draw"]:
+        return draw(folder)
     for name in HEADERS:
         text = (folder / name).read_text()
         print(re.sub(r'^#include "(?!clearstate_defs).*$', "", text, flags=re.M)

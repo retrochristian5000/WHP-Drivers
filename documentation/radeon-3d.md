@@ -1,17 +1,19 @@
 # Radeon HD 6410D hardware 3D skeleton
 
 The first piece of a real 3D driver: setting up the chip, starting its command
-engine and proving that it obeys.
+engine, and drawing a first picture in hidden video memory.
 
 **Status (2026-12-31):** works on a simulated engine. **It has never touched a
-real Radeon, no driver calls it, and it draws nothing.** DirectX is still told
-that there is no 3D hardware.
+real Radeon, and no driver calls it.** DirectX is still told that there is no
+3D hardware.
 
 ## What exists
 
 | File in `drivers/display/radeon_hd_6410d/` | Job |
 | --- | --- |
 | `r3d_chip.c` | Recommended values, chip limits, interrupts off, power controller, drawing defaults |
+| `r3d_draw.c`, `r3d_draw.h` | The first drawing, and the check of every pixel |
+| `r3d_draw_data.h` | Its two shader programs and its starting state, from AMD's MIT-licensed Linux code |
 | `r3d_regs.h` | The register and command numbers in use, from AMD's MIT-licensed Linux code |
 | `r3d_ring.c`, `r3d_ring.h` | The command ring: the queue between the processor and the 3D engine |
 | `r3d_start.c`, `r3d_start.h` | Checks, start-up, self-test, stop |
@@ -36,6 +38,35 @@ and for the host.
 If step 1 fails, nothing has been written. If a later step fails, the engine is
 halted again.
 
+## The first drawing
+
+`r3d_draw_test()` runs after a successful start. The engine copies a 64 by 64
+picture with its shaders, and the processor then checks the result.
+
+| Step | What happens |
+| --- | --- |
+| 1. Check | Refuses if page tables are on, because every address here is plain video memory |
+| 2. Lay out | Writes two shader programs, three corners, a source picture and a blank target |
+| 3. Draw | Sends the state, the addresses and one rectangle |
+| 4. Finish | The engine empties its caches, then writes a number to memory |
+| 5. Compare | All 4,096 pixels must match; the source and 4 KB on both sides of the target must be unchanged |
+
+Any failure halts the engine. Success means that shaders, a source picture and
+a target work. It does **not** mean that Direct3D or OpenGL can be offered:
+triangles, depth and blending are still untested, so the answer to DirectX
+stays no.
+
+The commands are not our own invention. Linux up to 3.10 moved memory on this
+chip by drawing exactly such rectangles, and ours are the same, word for word.
+Two details came out of that comparison:
+
+- **`SQ_LDS_RESOURCE_MGMT` (`8E2Ch`)** divides the chip's small shared memory.
+  Pixel shaders need it, and Linux's start-up leaves it as found.
+- **Thread limits** for the smaller shader kinds are 25 in this copy and in
+  Mesa, but 24 in Linux's start-up. The drawing uses 25.
+
+The reserved video memory grew from 80 KB to 124 KB.
+
 ## Safety locks
 
 `r3d_start()` refuses to run unless the caller states all three permits. No
@@ -48,21 +79,28 @@ code in this repo states them outside the tests.
 | Way back | Recovery to `VGA.DRV` has been tested |
 
 `r3d_may_report_direct3d()` is the only question DirectX code may ask. It
-answers no until a "drawing tested" stage, which no code can reach yet.
+answers no until a "drawing tested" stage, which no code can reach yet. The
+rectangle has its own, lower stage.
 
 ## Tests
 
 ```sh
 ./build test-radeon-3d          # simulated engine; no Radeon needed
-./build test-radeon-3d-linux <linux radeon folder> <SUMO2_pfp.bin> <SUMO2_me.bin> <SUMO_rlc.bin> [list]
+./build test-radeon-3d-draw-linux <linux 3.10 radeon folder>
+./build test-radeon-3d-linux <linux 6.12 radeon folder> <SUMO2_pfp.bin> <SUMO2_me.bin> <SUMO_rlc.bin> [list]
 ```
 
 | Test | Result |
 | --- | --- |
-| Comparison with Linux 6.12's own functions | All 4,483 register writes and all 80 KB of tables and commands match, from three starting states |
-| Simulated engine | 93 checks pass, including refusals, a hung engine and a long command stream |
+| Drawing compared with Linux 3.10's own functions | All 352 command words, 36 shader words and 12 corner words match |
+| Start-up compared with Linux 6.12's own functions | All 4,483 register writes and all 80 KB of tables and commands match, from three starting states |
+| Simulated engine | 132 checks pass, including refusals, a hung engine, wrong pixels and stray pixels |
 
-The second test runs Linux's unmodified start-up functions beside ours. It
+The simulated engine decodes the commands and both shader programs by itself
+and really copies the picture. Every break we made on purpose was caught by it
+or by the drawing comparison.
+
+The start-up comparison runs Linux's unmodified functions beside ours. It
 leaves out one extra write of ours, which pushes the ring out to video memory;
 Linux keeps its ring in main memory instead. **That difference is untested.**
 
@@ -128,20 +166,23 @@ allows sharing unchanged copies with its notice, and forbids disassembly.
 
 The driver checks all three before it writes anything.
 
-## Still missing before a first triangle
+## Still missing
 
 In the order the work has to happen:
 
 1. **Register survey.** A DOS tool that reads the registers listed above.
-2. **Render target and one shader pair.** Draw one triangle to hidden memory
-   and check its pixels with the processor.
-3. **Memory manager** for textures and depth buffers, then page tables.
-4. **Shader generator.** Evergreen draws with shader programs, so the fixed
+2. **The rectangle on the real HP.** Everything after this builds on it.
+3. **Drawing on the desktop.** Filling and copying rectangles straight on the
+   screen would speed up Windows itself, before any 3D. The desktop is stored
+   line by line, not in tiles, so this needs its own target setup.
+4. **Triangles, depth and blending** in hidden memory.
+5. **Memory manager** for textures and depth buffers, then page tables.
+6. **Shader generator.** Evergreen draws with shader programs, so the fixed
    functions of OpenGL 1.1 and Direct3D 3 to 8 must be turned into shaders. One
    generator can serve both.
-5. **OpenGL link.** A Windows OpenGL driver file on top of step 4. Its header is
+7. **OpenGL link.** A Windows OpenGL driver file on top of step 6. Its header is
    MIT licensed; see [OpenGL support](opengl.md).
-6. **Direct3D link.** Connect it to the DirectDraw half. vmhal9x's 3D code
+8. **Direct3D link.** Connect it to the DirectDraw half. vmhal9x's 3D code
    needs a Microsoft-copyrighted header, so this needs its own definitions; see
    [DirectX support](directx.md).
 
@@ -155,8 +196,11 @@ In the order the work has to happen:
 ## Sources
 
 - [AMD Evergreen instruction set](https://www.amd.com/content/dam/amd/en/documents/radeon-tech-docs/instruction-set-architectures/AMD_Evergreen-Family_Instruction_Set_Architecture.pdf)
+- [AMD Evergreen and Cayman programming guide](https://www.x.org/docs/AMD/old/evergreen_cayman_programming_guide.pdf), 2011: the finish signal, cache and draw commands
+- [Linux 3.10 radeon driver](https://github.com/torvalds/linux/tree/v3.10/drivers/gpu/drm/radeon): `evergreen_blit_kms.c`, `evergreen_blit_shaders.c`, `r600_blit_kms.c`
 - [Linux 6.12 radeon driver](https://github.com/torvalds/linux/tree/v6.12/drivers/gpu/drm/radeon): `evergreen.c`, `evergreend.h`, `r600.c`, `rv770.c`, `radeon_ucode.h`, `clearstate_evergreen.h`, `evergreen_blit_shaders.h`
+- [Mesa r600 driver](https://gitlab.freedesktop.org/mesa/mesa/-/tree/main/src/gallium/drivers/r600): `eg_sq.h` for the shader program fields, `evergreen_state.c` for the thread limits
 - [X.Org Radeon feature list](https://www.x.org/RadeonFeature/), which puts Sumo2 in the Evergreen family
 
-AMD's "Evergreen/Northern Islands Acceleration" guide could not be downloaded
-on 2026-12-31, so nothing here has been checked against it.
+AMD's "Evergreen/Northern Islands Acceleration" guide and its 3D register guide
+could not be read on 2026-12-31, so nothing here has been checked against them.

@@ -109,3 +109,11 @@ int r3d_queue_drawing_defaults(struct r3d_device *d)
         r3d_ring_word(&d->ring, r3d_drawing_defaults[i]);
     return 1;
 }
+
+/* The defaults stand between two markers of two words each. */
+void r3d_queue_default_registers(struct r3d_ring *ring)
+{
+    unsigned i = 2;
+    while (r3d_drawing_defaults[i] != R3D_PACKET3(R3D_OP_PREAMBLE, 0))
+        r3d_ring_word(ring, r3d_drawing_defaults[i++]);
+}

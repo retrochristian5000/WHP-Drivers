@@ -558,7 +558,7 @@ build_win98se_display() {
     test_win9x_vesa_blit "$out_dir/work"
     test_win9x_driver_escapes "$out_dir/work"
     # The 3D skeleton must fit the VxD compiler. It is not linked into anything.
-    for unit in pci_id r3d_ring r3d_start r3d_chip; do
+    for unit in pci_id r3d_ring r3d_start r3d_chip r3d_draw; do
         INCLUDE="$watcom_root/h" "$watcom_bin_dir/wcc386" -q -wx -we -zq -s -zls \
             -mf -6s -I"$root/common" -I"$root/drivers/display/radeon_hd_6410d" \
             -fo="$out_dir/work/r3d-$unit.obj" \
@@ -617,7 +617,7 @@ test_radeon_3d() {
     cc -std=c89 -pedantic -Wall -Wextra -Werror \
         -I"$root/common" -I"$gpu_dir" \
         "$gpu_dir/pci_id.c" "$gpu_dir/r3d_ring.c" "$gpu_dir/r3d_start.c" \
-        "$gpu_dir/r3d_chip.c" "$root/tests/radeon-3d.c" -o "$out_dir/radeon-3d-host-test" ||
+        "$gpu_dir/r3d_chip.c" "$gpu_dir/r3d_draw.c" "$root/tests/radeon-3d.c" -o "$out_dir/radeon-3d-host-test" ||
         die "Radeon 3D skeleton host compilation failed"
     "$out_dir/radeon-3d-host-test" || die "Radeon 3D skeleton regression failed"
 }
@@ -644,6 +644,27 @@ test_radeon_3d_linux() {
         "$gpu_dir/r3d_chip.c" "$root/tests/radeon-3d-linux.c" -o "$out_dir/compare" ||
         die "Linux comparison compilation failed"
     "$out_dir/compare" "$@" || die "register writes differ from Linux"
+}
+
+# Opt-in: compare our first drawing with Linux's own rectangle copy.
+# Needs a Linux 3.10 drivers/gpu/drm/radeon folder. No firmware.
+test_radeon_3d_draw_linux() {
+    [ "$#" -eq 1 ] || die "usage: ./build test-radeon-3d-draw-linux <linux 3.10 radeon folder>"
+    need cc
+    need python3
+    out_dir="$build_dir/whp-tests/radeon-3d-draw-linux"
+    rm -rf "$out_dir"
+    mkdir -p "$out_dir"
+    gpu_dir="$root/drivers/display/radeon_hd_6410d"
+    python3 "$root/tests/radeon_linux_extract.py" "$1" draw \
+        > "$out_dir/linux_draw.inc" || die "cannot read the Linux radeon driver"
+    # Warnings are off only here, for the borrowed Linux text.
+    cc -std=gnu11 -w -I"$out_dir" -I"$root/common" -I"$gpu_dir" \
+        "$gpu_dir/pci_id.c" "$gpu_dir/r3d_ring.c" "$gpu_dir/r3d_start.c" \
+        "$gpu_dir/r3d_chip.c" "$gpu_dir/r3d_draw.c" \
+        "$root/tests/radeon-3d-draw-linux.c" -o "$out_dir/compare" ||
+        die "Linux drawing comparison compilation failed"
+    "$out_dir/compare" || die "drawing commands differ from Linux"
 }
 
 smoke_radeon6410d() {
@@ -676,7 +697,7 @@ smoke_radeon6410d() {
         -o "$out_dir/radeon6410d-dvi-edid-host-test"
     "$out_dir/radeon6410d-dvi-edid-host-test" ||
         die "Radeon HD 6410D EDID parser regression tests failed"
-    for unit in r3d_ring r3d_start r3d_chip; do
+    for unit in r3d_ring r3d_start r3d_chip r3d_draw; do
         "$bin_dir/clang" --target=i386-pc-windows-msvc \
             -std=c11 -ffreestanding -fno-builtin -fno-stack-protector \
             -Wall -Wextra -Werror -I"$root/common" -I"$gpu_dir" -c \
@@ -1738,6 +1759,7 @@ case "${1:-}" in
     smoke-vxd) smoke_vxd ;;
     smoke-radeon6410d) smoke_radeon6410d ;;
     test-radeon-3d) test_radeon_3d ;;
+    test-radeon-3d-draw-linux) shift; test_radeon_3d_draw_linux "$@" ;;
     test-radeon-3d-linux) shift; test_radeon_3d_linux "$@" ;;
     smoke-wdm) smoke_wdm ;;
     test-common) test_common ;;
@@ -1788,5 +1810,5 @@ case "${1:-}" in
         cd "$root"
         exec python3 -m unittest discover -s tests -p 'test_vxd_format.py'
         ;;
-    *) printf 'Usage: %s {bootstrap|bootstrap-watcom|display-win16-check|display-ddk-check|audio-win16-check|audio-ddk-check|llvm-ndis31-abi-check|llvm-ndis31-core-audit|test-ndis31-llvm|ndis31-ddk-check|ndis31-adapter-check|test-ndis31-adapter|ndis31-ddk-inventory|ndis31-link-inventory|ndis31-link-audit|test-ndis31-libs|test-ndis31-audit|minivdd-check|check|smoke|smoke-vxd|smoke-radeon6410d|test-radeon-3d|test-radeon-3d-linux|smoke-wdm|test-common|test-wdm|test-wdm-emulated|test-win98se-display|win98se-display-build|test-win9x-ddraw|smoke-hda|test-hda-probe|test-hda-water|smoke-rtl8111e|test-rtl8111e-pci-snapshot|test-rtl8111e-win98se-pnp|test-rtl8111e-ndis50-ethernet|test-pci95-bridge|test-amd12-pcie-topology|test-pci-dos-memory|test-pci95-bios-read|test-pci-config-registers|test-dos-acpi-scan|test-dos-vesa-report|test-probe-menu|test-probe-scope|test-dos-memory-survey|test-dos-version|test-dos-legacy-bios|test-fch-sata-identity|test-pci-piix3-ide|test-usb-pci-hci|test-brother-mfc290c|build-brother-mfc290c-macos|probe-brother-mfc290c-macos|probe-system-macos|test-dos-mz|dos-probe-build|dos-pci-build|inf-check|rtl8111e-inf-check|watcom-check|watcom-smoke-vxd|test-le|verify-vxd <file>|test-format}\n' "$0" >&2; exit 2 ;;
+    *) printf 'Usage: %s {bootstrap|bootstrap-watcom|display-win16-check|display-ddk-check|audio-win16-check|audio-ddk-check|llvm-ndis31-abi-check|llvm-ndis31-core-audit|test-ndis31-llvm|ndis31-ddk-check|ndis31-adapter-check|test-ndis31-adapter|ndis31-ddk-inventory|ndis31-link-inventory|ndis31-link-audit|test-ndis31-libs|test-ndis31-audit|minivdd-check|check|smoke|smoke-vxd|smoke-radeon6410d|test-radeon-3d|test-radeon-3d-draw-linux|test-radeon-3d-linux|smoke-wdm|test-common|test-wdm|test-wdm-emulated|test-win98se-display|win98se-display-build|test-win9x-ddraw|smoke-hda|test-hda-probe|test-hda-water|smoke-rtl8111e|test-rtl8111e-pci-snapshot|test-rtl8111e-win98se-pnp|test-rtl8111e-ndis50-ethernet|test-pci95-bridge|test-amd12-pcie-topology|test-pci-dos-memory|test-pci95-bios-read|test-pci-config-registers|test-dos-acpi-scan|test-dos-vesa-report|test-probe-menu|test-probe-scope|test-dos-memory-survey|test-dos-version|test-dos-legacy-bios|test-fch-sata-identity|test-pci-piix3-ide|test-usb-pci-hci|test-brother-mfc290c|build-brother-mfc290c-macos|probe-brother-mfc290c-macos|probe-system-macos|test-dos-mz|dos-probe-build|dos-pci-build|inf-check|rtl8111e-inf-check|watcom-check|watcom-smoke-vxd|test-le|verify-vxd <file>|test-format}\n' "$0" >&2; exit 2 ;;
 esac

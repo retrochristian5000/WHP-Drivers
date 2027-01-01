@@ -357,6 +357,6 @@ int main(int argc, char **argv)
             }
     }
     printf("%s: %d register writes and %u KB of tables and commands match Linux 6.12, "
-           "from 3 starting states\n", bad ? "FAIL" : "PASS", our_run.n, R3D_RESERVE / 1024);
+           "from 3 starting states\n", bad ? "FAIL" : "PASS", our_run.n, R3D_AT_SHADERS / 1024);
     return bad != 0;
 }

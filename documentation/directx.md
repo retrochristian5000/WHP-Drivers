@@ -92,7 +92,7 @@ DirectDraw accepts the reported abilities, or how fast it is.
 
 | Route | What it needs | Limit |
 | --- | --- | --- |
-| Program the Radeon's own 3D engine | Register survey, first triangle, memory manager, shader generator | Largest job in this repo; [a skeleton](radeon-3d.md) sets up the chip and starts the engine, in simulation only |
+| Program the Radeon's own 3D engine | Register survey, first triangle, memory manager, shader generator | Largest job in this repo; [a skeleton](radeon-3d.md) sets up the chip and draws a test rectangle, in simulation only |
 | Software 3D with vmhal9x and Mesa9x | A Mesa9x build for this processor, and a replacement for `d3dhal_ddk.h` | Slow; no bump mapping or shaders |
 
 **Mesa9x's standard Windows 98 build needs SSSE3. The A4 processors with

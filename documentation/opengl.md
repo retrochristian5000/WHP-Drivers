@@ -58,7 +58,7 @@ contains such a name.
 
 | Route | What it needs | Limit |
 | --- | --- | --- |
-| Hardware, on the Radeon | [The 3D engine skeleton](radeon-3d.md) as far as drawing, a shader generator, and an ICD | Largest job; nothing draws yet |
+| Hardware, on the Radeon | [The 3D engine skeleton](radeon-3d.md) as far as drawing, a shader generator, and an ICD | Largest job; only a test picture so far, in simulation |
 | Microsoft's software OpenGL | Nothing more; works through step 5 | Slow; version 1.1 only |
 | Software, with Mesa9x | Packaging its DLL and a registry entry | Its standard Windows 98 build needs SSSE3, which the HP's likely processors lack; its Windows 95 build has no SSE and is slower |
 
