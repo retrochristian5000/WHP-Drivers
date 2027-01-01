@@ -172,6 +172,27 @@ static void probe_legacy_bios(int with_serial_status)
     puts("    ISA PnP card identity, IRQ/DMA allocation and physical slots unverified.");
 }
 
+/* INT 21h/4452h requires carry set on entry. OpenWatcom int86 clears
+ * the input flags, so use intrf and supply the caller's segments.
+ */
+static enum whp_dos_family_hint probe_dos_family(struct whp_dos_version *dos,
+                                                 unsigned int oem,
+                                                 unsigned int *dr_ax)
+{
+    struct SREGS segments;
+    union REGPACK regs;
+
+    segread(&segments);
+    memset(&regs, 0, sizeof(regs));
+    regs.w.ds = segments.ds;
+    regs.w.es = segments.es;
+    regs.w.ax = 0x4452u;
+    regs.w.flags = INTR_CF;
+    intrf(0x21, &regs);
+    *dr_ax = regs.w.ax;
+    return whp_dos_version_refine(dos, oem, regs.w.flags & INTR_CF, *dr_ax);
+}
+
 /* Version reporting is separate from PCI BIOS availability and must
  * never enable FAT32, long filename or protected-mode calls by itself.
  */
@@ -180,14 +201,17 @@ static void report_dos_version(void)
     union REGS inregs, outregs;
     struct whp_dos_version dos;
     unsigned int reported_major, reported_minor, true_major, true_minor;
+    enum whp_dos_family_hint family;
+    unsigned int oem, dr_ax;
     int true_valid;
 
     memset(&inregs, 0, sizeof(inregs));
     memset(&outregs, 0, sizeof(outregs));
-    inregs.h.ah = 0x30u; /* Reported version; SETVER may override it. */
+    inregs.w.ax = 0x3000u; /* Request OEM byte in BH as well as version. */
     int86(0x21, &inregs, &outregs);
     reported_major = outregs.h.al;
     reported_minor = outregs.h.ah;
+    oem = outregs.h.bh;
 
     memset(&inregs, 0, sizeof(inregs));
     memset(&outregs, 0, sizeof(outregs));
@@ -200,23 +224,43 @@ static void report_dos_version(void)
 
     whp_dos_version_classify(reported_major, reported_minor, true_valid,
                              true_major, true_minor, &dos);
+    family = probe_dos_family(&dos, oem, &dr_ax);
     printf("WHPPROBE: reported DOS %u.%02u", (unsigned int)dos.reported_major,
            (unsigned int)dos.reported_minor);
     if (dos.true_known)
-        printf("; true DOS %u.%02u\n", (unsigned int)dos.true_major,
+        printf("; 3306h version %u.%02u\n", (unsigned int)dos.true_major,
                (unsigned int)dos.true_minor);
     else
-        puts("; true DOS version unavailable (reported value may be spoofed)");
+        puts("; 3306h version unavailable");
+
+    printf("DOS OEM %02Xh: ", oem);
+    switch (family) {
+    case WHP_DOS_HINT_DR_BDOS:
+        printf("DR-DOS family (4452h returned AX=%04Xh).\n", dr_ax);
+        break;
+    case WHP_DOS_HINT_DR_OEM:
+        puts("DR-DOS/Novell OEM hint only.");
+        break;
+    case WHP_DOS_HINT_FREEDOS_OEM:
+        puts("FreeDOS OEM hint only.");
+        break;
+    case WHP_DOS_HINT_MS_OEM:
+        puts("MS-DOS OEM hint only.");
+        break;
+    default:
+        puts("kernel family unverified.");
+        break;
+    }
 
     switch (dos.profile) {
     case WHP_DOS_PROFILE_622:
-        puts("DOS 6.22 profile: use legacy 8.3/FAT12/FAT16 assumptions.");
+        puts("MS-DOS 6.22 reference: legacy 8.3/FAT12/FAT16.");
         break;
     case WHP_DOS_PROFILE_700:
-        puts("DOS 7.00 profile: do not assume native FAT32 support.");
+        puts("MS-DOS 7.00 reference: do not assume native FAT32 support.");
         break;
     case WHP_DOS_PROFILE_710:
-        puts("DOS 7.10 profile: FAT32 possible, LFN APIs still require probing.");
+        puts("MS-DOS 7.10 reference: FAT32 possible, LFN APIs still require probing.");
         break;
     default:
         puts("DOS API profile unknown/other: no extended APIs assumed.");

@@ -225,13 +225,25 @@ for the C runtime and BIOS calls; that footprint is a deliberate cost.
 
 #### DOS kernel version and API boundary (6.22 / 7.00 / 7.10)
 
-`WHPPROBE.EXE` now prints both the version reported by
-`INT 21h, AH=30h` (subject to `SETVER`) and, where the call is
-credible, the kernel version returned by `INT 21h, AX=3306h`.
-The small pure-C classifier lives in `tools/dos/dos_version.[ch]`,
-with hardware-free tests in `tests/dos-version.c`. An unavailable or
-suspicious true-version result is marked **unverified**; the reported
-number is not promoted to an API capability claim.
+WHPPROBE records the reported version and OEM byte (INT 21h, AX=3000h)
+separately from the validated AX=3306h result. Both version numbers can
+be affected by SETVER on DR-derived kernels. Neither identifies the vendor.
+
+The probe calls AX=4452h with carry set. A clear carry, a single-user or
+multiuser type (ignoring CP/Net), and a BDOS ID in 63h..7Fh give a DR-DOS
+family indication even if the OEM byte says IBM or Microsoft. The probe
+prints raw AX because several releases share a BDOS code. SETVER can also
+mask this query. OEM bytes EEh/EFh and FDh alone are only hints for
+DR-DOS/Novell and FreeDOS respectively. Byte 00h is ambiguous.
+
+Only OEM 02h or FFh without a recognized DR response retains the numeric
+MS-DOS reference profile. This conservative filter can omit genuine OEM
+editions. Missing or invalid AX=3306h results stay unverified. See
+[RBIL 3000h](https://fd.lod.bz/rbil/interrup/dos_kernel/2130.html),
+[3306h](https://fd.lod.bz/rbil/interrup/dos_kernel/213306.html) and
+[4452h](https://fd.lod.bz/rbil/interrup/other_os/214452.html).
+The pure-C logic in `tools/dos/dos_version.[ch]` is covered by synthetic
+register samples in `tests/dos-version.c`.
 
 Keep three historical boundaries distinct:
 

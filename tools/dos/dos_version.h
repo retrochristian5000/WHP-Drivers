@@ -27,4 +27,20 @@ void whp_dos_version_classify(unsigned int reported_major,
                               unsigned int true_minor,
                               struct whp_dos_version *out);
 
+enum whp_dos_family_hint {
+    WHP_DOS_HINT_UNKNOWN = 0,
+    WHP_DOS_HINT_DR_BDOS,
+    WHP_DOS_HINT_DR_OEM,
+    WHP_DOS_HINT_FREEDOS_OEM,
+    WHP_DOS_HINT_MS_OEM
+};
+
+/* Refine a freshly classified numeric profile using AX=3000h BH and
+ * AX=4452h carry/AX. Preserve both version samples for diagnostics.
+ */
+enum whp_dos_family_hint whp_dos_version_refine(struct whp_dos_version *out,
+                                                unsigned int oem,
+                                                int dr_carry,
+                                                unsigned int dr_ax);
+
 #endif

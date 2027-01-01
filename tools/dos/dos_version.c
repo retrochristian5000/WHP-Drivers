@@ -37,3 +37,33 @@ void whp_dos_version_classify(unsigned int reported_major,
     else
         out->profile = WHP_DOS_PROFILE_OTHER;
 }
+
+enum whp_dos_family_hint whp_dos_version_refine(struct whp_dos_version *out,
+                                                unsigned int oem,
+                                                int dr_carry,
+                                                unsigned int dr_ax)
+{
+    /* RBIL tables 01580/01581: mask CP/Net in AH, check AL separately.
+     * Recognize the DR DOS 3.41+ BDOS range, including SETVER aliases.
+     */
+    unsigned int type = (dr_ax >> 8) & ~0x02u;
+    unsigned int bdos = dr_ax & 0xffu;
+    int dr = !dr_carry && (type == 0x10u || type == 0x14u) &&
+             bdos >= 0x63u && bdos <= 0x7fu;
+
+    /* A positive DR query overrides even a Microsoft-like OEM byte.
+     * 00h is shared by IBM and several DR derivatives (RBIL 01394).
+     */
+    if (!dr && (oem == 0x02u || oem == 0xffu))
+        return WHP_DOS_HINT_MS_OEM;
+
+    if (out != 0 && out->true_known)
+        out->profile = WHP_DOS_PROFILE_OTHER;
+    if (dr)
+        return WHP_DOS_HINT_DR_BDOS;
+    if (oem == 0xeeu || oem == 0xefu)
+        return WHP_DOS_HINT_DR_OEM;
+    if (oem == 0xfdu)
+        return WHP_DOS_HINT_FREEDOS_OEM;
+    return WHP_DOS_HINT_UNKNOWN;
+}
