@@ -98,6 +98,9 @@ static const struct config_case buffers[] = {
 };
 
 static const struct config_case lastdrive[] = {
+    {WHP_DOS_PROFILE_710, "LASTDRIVEHIGH=Z", "Z already covers every letter", "try LASTDRIVE"},
+    {WHP_DOS_PROFILE_622, "LASTDRIVE=D\nLASTDRIVE=D", "No single setting", "needs "},
+    {WHP_DOS_PROFILE_622, "LASTDRIVE=E ;LASTDRIVE=F", "needs F, try LASTDRIVE=F", "Line 2"},
     {WHP_DOS_PROFILE_622, "REM LASTDRIVE=Z\n;LASTDRIVE=A\nLASTDRIVEHIGHER=M",
      "No explicit LASTDRIVE", "Line "},
     {WHP_DOS_PROFILE_622, "DEVICE=C:\\PRIVATE.SYS\r\n lastdrive = m ; note",

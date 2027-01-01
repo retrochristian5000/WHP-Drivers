@@ -52,6 +52,7 @@ on:
       - tests/pci-config-registers.c
       - tests/probe-menu.c
       - tests/dos-memory-survey.c
+      - tests/dos-stacks.c
       - tests/test_dos_mz.py
       - tests/test_dos_packages.py
       - tools/package_dos_probe.py
@@ -106,6 +107,7 @@ on:
       - tests/pci-config-registers.c
       - tests/probe-menu.c
       - tests/dos-memory-survey.c
+      - tests/dos-stacks.c
       - tests/test_dos_mz.py
       - tests/test_dos_packages.py
       - tools/package_dos_probe.py
