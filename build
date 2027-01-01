@@ -710,6 +710,37 @@ test_radeon_3d() {
     "$out_dir/radeon-3d-host-test" || die "Radeon 3D skeleton regression failed"
 }
 
+# Video port table of AMD's BIOS, from made-up BIOSes. No AMD file needed.
+test_video_ports() {
+    need cc
+    out_dir="$build_dir/whp-tests"
+    mkdir -p "$out_dir"
+    gpu_dir="$root/drivers/display/radeon_hd_6410d"
+    cc -std=c89 -pedantic -Wall -Wextra -Werror -I"$gpu_dir" \
+        "$gpu_dir/atom_ports.c" "$root/tests/atom-ports.c" \
+        -o "$out_dir/video-ports-host-test" ||
+        die "video port reader host compilation failed"
+    "$out_dir/video-ports-host-test" || die "video port reader regression failed"
+}
+
+# Opt-in: the same BIOSes read by Linux 6.12's own functions.
+test_video_ports_linux() {
+    [ "$#" -eq 1 ] || die "usage: ./build test-video-ports-linux <linux radeon folder>"
+    need cc
+    need python3
+    out_dir="$build_dir/whp-tests/video-ports-linux"
+    rm -rf "$out_dir"
+    mkdir -p "$out_dir"
+    gpu_dir="$root/drivers/display/radeon_hd_6410d"
+    python3 "$root/tests/radeon_linux_extract.py" "$1" ports > "$out_dir/linux_ports.inc" ||
+        die "cannot read the Linux radeon driver"
+    # Warnings are off only here, for the borrowed Linux text.
+    cc -std=gnu11 -w -I"$out_dir" -I"$gpu_dir" -I"$1" \
+        "$gpu_dir/atom_ports.c" "$root/tests/atom-ports-linux.c" -o "$out_dir/compare" ||
+        die "Linux port comparison compilation failed"
+    "$out_dir/compare" || die "video ports differ from Linux"
+}
+
 # Opt-in: compare our register writes with those of Linux's own functions.
 # Needs a Linux 6.12 drivers/gpu/drm/radeon folder and three firmware files.
 # With "list" at the end, print every register that ours does not write yet.
@@ -1128,6 +1159,10 @@ dos_probe_build() {
             "$root/tools/dos/vesa_report.c" ||
             die "DOS VESA decoder compilation failed"
         "$watcom_bin_dir/wcc" -zq -wx -bt=dos -ms \
+            "-fo=$out_dir/atom_ports.obj" \
+            "$root/drivers/display/radeon_hd_6410d/atom_ports.c" ||
+            die "DOS video port reader compilation failed"
+        "$watcom_bin_dir/wcc" -zq -wx -bt=dos -ms \
             "-i=$root/common" \
             "-fo=$out_dir/whp_edid.obj" \
             "$root/common/whp_edid.c" ||
@@ -1218,6 +1253,7 @@ dos_probe_build() {
             file "$out_dir/whpprobe.obj" \
             file "$out_dir/acpi_scan.obj" \
             file "$out_dir/vesa_report.obj" \
+            file "$out_dir/atom_ports.obj" \
             file "$out_dir/whp_edid.obj" \
             file "$out_dir/probe_menu.obj" \
             file "$out_dir/probe_scope.obj" \
@@ -1847,6 +1883,8 @@ case "${1:-}" in
     smoke-vxd) smoke_vxd ;;
     smoke-radeon6410d) smoke_radeon6410d ;;
     test-radeon-3d) test_radeon_3d ;;
+    test-video-ports) test_video_ports ;;
+    test-video-ports-linux) shift; test_video_ports_linux "$@" ;;
     test-radeon-3d-draw-linux) shift; test_radeon_3d_draw_linux "$@" ;;
     test-radeon-3d-linux) shift; test_radeon_3d_linux "$@" ;;
     build-r3dread) build_r3dread ;;
@@ -1900,5 +1938,5 @@ case "${1:-}" in
         cd "$root"
         exec python3 -m unittest discover -s tests -p 'test_vxd_format.py'
         ;;
-    *) printf 'Usage: %s {bootstrap|bootstrap-watcom|display-win16-check|display-ddk-check|audio-win16-check|audio-ddk-check|llvm-ndis31-abi-check|llvm-ndis31-core-audit|test-ndis31-llvm|ndis31-ddk-check|ndis31-adapter-check|test-ndis31-adapter|ndis31-ddk-inventory|ndis31-link-inventory|ndis31-link-audit|test-ndis31-libs|test-ndis31-audit|minivdd-check|check|smoke|smoke-vxd|smoke-radeon6410d|test-radeon-3d|test-radeon-3d-draw-linux|test-radeon-3d-linux|build-r3dread|smoke-wdm|test-common|test-wdm|test-wdm-emulated|test-wdm-wine|test-win98se-display|win98se-display-build|test-win9x-ddraw|smoke-hda|test-hda-probe|test-hda-water|smoke-rtl8111e|test-rtl8111e-pci-snapshot|test-rtl8111e-win98se-pnp|test-rtl8111e-ndis50-ethernet|test-pci95-bridge|test-amd12-pcie-topology|test-pci-dos-memory|test-pci95-bios-read|test-pci-config-registers|test-dos-acpi-scan|test-dos-vesa-report|test-probe-menu|test-probe-scope|test-dos-memory-survey|test-dos-version|test-dos-legacy-bios|test-fch-sata-identity|test-pci-piix3-ide|test-usb-pci-hci|test-brother-mfc290c|build-brother-mfc290c-macos|probe-brother-mfc290c-macos|probe-system-macos|test-dos-mz|dos-probe-build|dos-pci-build|inf-check|rtl8111e-inf-check|watcom-check|watcom-smoke-vxd|test-le|verify-vxd <file>|test-format}\n' "$0" >&2; exit 2 ;;
+    *) printf 'Usage: %s {bootstrap|bootstrap-watcom|display-win16-check|display-ddk-check|audio-win16-check|audio-ddk-check|llvm-ndis31-abi-check|llvm-ndis31-core-audit|test-ndis31-llvm|ndis31-ddk-check|ndis31-adapter-check|test-ndis31-adapter|ndis31-ddk-inventory|ndis31-link-inventory|ndis31-link-audit|test-ndis31-libs|test-ndis31-audit|minivdd-check|check|smoke|smoke-vxd|smoke-radeon6410d|test-video-ports|test-video-ports-linux|test-radeon-3d|test-radeon-3d-draw-linux|test-radeon-3d-linux|build-r3dread|smoke-wdm|test-common|test-wdm|test-wdm-emulated|test-wdm-wine|test-win98se-display|win98se-display-build|test-win9x-ddraw|smoke-hda|test-hda-probe|test-hda-water|smoke-rtl8111e|test-rtl8111e-pci-snapshot|test-rtl8111e-win98se-pnp|test-rtl8111e-ndis50-ethernet|test-pci95-bridge|test-amd12-pcie-topology|test-pci-dos-memory|test-pci95-bios-read|test-pci-config-registers|test-dos-acpi-scan|test-dos-vesa-report|test-probe-menu|test-probe-scope|test-dos-memory-survey|test-dos-version|test-dos-legacy-bios|test-fch-sata-identity|test-pci-piix3-ide|test-usb-pci-hci|test-brother-mfc290c|build-brother-mfc290c-macos|probe-brother-mfc290c-macos|probe-system-macos|test-dos-mz|dos-probe-build|dos-pci-build|inf-check|rtl8111e-inf-check|watcom-check|watcom-smoke-vxd|test-le|verify-vxd <file>|test-format}\n' "$0" >&2; exit 2 ;;
 esac

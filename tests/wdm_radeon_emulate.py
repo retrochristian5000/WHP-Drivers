@@ -23,9 +23,12 @@ TOO_SMALL, NAME_TAKEN = 0xC0000023, 0xC0000035
 CARD, MAPPED, SPACE = 0xFEB00000, 0x60000000, 0x10000
 OK, BAD_ADDRESS, MEMORY_OFF, NOT_ALONE, NOT_FOUND, NOT_MAPPED, SILENT = range(7)
 # Written out here on purpose, separately from r3d_survey.c.
-REGISTERS = [0x98F4, 0x5428, 0x86D8, 0x265C, 0x2660, 0x2664, 0x98F8, 0x8010, 0x6804,
-             0x7404, 0x6800, 0x7400, 0x6818, 0x7418, 0x6810, 0x7410, 0x681C, 0x741C,
-             0x2024, 0x203C, 0x2038, 0x2034, 0x3F00, 0x0E50, 0x1410]
+REGISTERS = [0x98F4, 0x5428, 0x86D8, 0x6E70, 0x7A70,
+             0x6024, 0x601C, 0x6030, 0x6028, 0x603C, 0x6034,
+             0x6048, 0x6040, 0x6054, 0x604C, 0x6060, 0x6058,
+             0x265C, 0x2660, 0x2664, 0x98F8, 0x8010, 0x6804, 0x7404, 0x6800, 0x7400,
+             0x6818, 0x7418, 0x6810, 0x7410, 0x681C, 0x741C, 0x2024, 0x203C, 0x2038, 0x2034,
+             0x3F00, 0x0E50, 0x1410]
 REPORT = 4 * (3 + 16 + len(REGISTERS))
 
 
@@ -204,7 +207,7 @@ def reads(k):
     for _ in range(2):
         k.read.clear()
         status, words = k.ask()
-        expect(status == SUCCESS and words[:3] == (1, OK, 8), f"answer {words[:3]}")
+        expect(status == SUCCESS and words[:3] == (2, OK, 8), f"answer {words[:3]}")
         expect(list(words[3:19]) == header()[:16], "PCI bytes")
         expect(list(words[19:]) == [k.value(r) for r in REGISTERS], "register values")
         expect(sorted(k.read) == sorted(REGISTERS + [0x8010]), "registers read")

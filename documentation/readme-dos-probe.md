@@ -535,6 +535,12 @@ QEMU as a baseline. Supplying a locally built WHP QEMU verifies that
 particular fork build. Neither test proves DOS boot, ATAPI packet I/O,
 actual IRQ delivery or an installable Windows driver.
 
+## Video ports report (2026-12-31)
+
+Run `WHPPROBE.EXE /D` (or `--ports`), for example `WHPPROBE /D > PORTS.TXT`.
+It lists the DVI, VGA and other ports that AMD's video BIOS describes. It reads
+memory at `C0000h` only. See [Video ports](video-ports.md).
+
 ## VESA video report (2026-12-31)
 
 Run `WHPPROBE.EXE /V` (or `--vesa`), for example `WHPPROBE /V > VESA.TXT`.

@@ -70,6 +70,10 @@ int main(void)
     check(!notes_with(0x6804, 1u << 20), "aligned lines are not tiles");
     check(!notes_with(0x7404, 2u << 20), "screen 2 is off");
 
+    chip[0x6024 / 4] = 1u << 28;       /* plug 1: on, monitor there */
+    chip[0x601C / 4] = 2;
+    chip[0x6030 / 4] = 1u << 28;       /* plug 2: on, nothing there */
+    chip[0x6034 / 4] = 2;              /* plug 3: off, so its answer is void */
     memset(&r, 0, sizeof(r));
     check(strstr(print(&r), "different versions") != 0, "empty answer");
     r.version = WHPR3D_VERSION;
@@ -80,6 +84,10 @@ int main(void)
     check(strstr(page, "PCI place: 00:01.0") && strstr(page, "PCI 00: 96441002") &&
           strstr(page, "5428h  20000000  CONFIG_MEMSIZE") && strstr(page, "does NOT mean"), "report");
     for (i = 0; i < R3D_SURVEY_ROWS; ++i) check(strstr(page, r3d_survey[i].name) != 0, "row");
+    check(strstr(page, "Plug-detect 1: a monitor") && strstr(page, "Plug-detect 2: nothing") &&
+          !strstr(page, "Plug-detect 3:") && !strstr(page, "Plug-detect 4:"), "plug-detect lines");
+    check(r3d_survey_plug(r.values, 0) == R3D_PLUG_UNKNOWN &&
+          r3d_survey_plug(r.values, 7) == R3D_PLUG_UNKNOWN, "no such plug-detect");
     chip[0x8010 / 4] = 0xFFFFFFFFu;
     reads = 0;
     check(!r3d_survey_run(read_chip, 0, r.values) && reads == 1, "silent chip is read once");

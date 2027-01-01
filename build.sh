@@ -231,6 +231,7 @@ run_dos_host_tests() {
     step test-pci-config-registers
     step test-dos-acpi-scan
     step test-dos-vesa-report
+    step test-video-ports
     step test-probe-menu
     step test-dos-memory-survey
     step test-rtl8111e-pci-snapshot
@@ -268,9 +269,11 @@ run_fast_tests() {
     case "$profile" in
         radeon6410d) step test-common
                      step test-radeon-3d
+                     step test-video-ports
                      step test-win98se-display ;;
         all) step test-common
              step test-radeon-3d
+             step test-video-ports
              step test-win98se-display
              step test-hda-probe
              step test-wdm ;;

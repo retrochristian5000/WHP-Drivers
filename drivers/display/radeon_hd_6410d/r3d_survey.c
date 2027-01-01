@@ -7,6 +7,20 @@ const struct r3d_survey_row r3d_survey[R3D_SURVEY_ROWS] = {
     {0x98F4uL, "CC_RB_BACKEND_DISABLE", "Is the first render back end working?"},
     {0x5428uL, "CONFIG_MEMSIZE", "How much video memory is there?"},
     {0x86D8uL, "CP_ME_CNTL", "Is the command engine stopped?"},
+    {0x6E70uL, "1:CRTC_CONTROL", "Is screen 1 sending a signal?"},
+    {0x7A70uL, "2:CRTC_CONTROL", "Is screen 2 sending a signal?"},
+    {0x6024uL, "DC_HPD1_CONTROL", "Is plug-detect 1 switched on?"},
+    {0x601CuL, "DC_HPD1_INT_STATUS", "Is a monitor on plug-detect 1?"},
+    {0x6030uL, "DC_HPD2_CONTROL", "Is plug-detect 2 switched on?"},
+    {0x6028uL, "DC_HPD2_INT_STATUS", "Is a monitor on plug-detect 2?"},
+    {0x603CuL, "DC_HPD3_CONTROL", "Is plug-detect 3 switched on?"},
+    {0x6034uL, "DC_HPD3_INT_STATUS", "Is a monitor on plug-detect 3?"},
+    {0x6048uL, "DC_HPD4_CONTROL", "Is plug-detect 4 switched on?"},
+    {0x6040uL, "DC_HPD4_INT_STATUS", "Is a monitor on plug-detect 4?"},
+    {0x6054uL, "DC_HPD5_CONTROL", "Is plug-detect 5 switched on?"},
+    {0x604CuL, "DC_HPD5_INT_STATUS", "Is a monitor on plug-detect 5?"},
+    {0x6060uL, "DC_HPD6_CONTROL", "Is plug-detect 6 switched on?"},
+    {0x6058uL, "DC_HPD6_INT_STATUS", "Is a monitor on plug-detect 6?"},
     {0x265CuL, "FUS_MC_VM_MD_L1_TLB0_CNTL", "How are addresses translated?"},
     {0x2660uL, "FUS_MC_VM_MD_L1_TLB1_CNTL", "How are addresses translated?"},
     {0x2664uL, "FUS_MC_VM_MD_L1_TLB2_CNTL", "How are addresses translated?"},
@@ -51,6 +65,16 @@ static int tiled(const uint32_t *values, uint32_t screen)
 {
     return (value_of(values, 0x6800uL + screen) & 1) &&
            ((value_of(values, 0x6804uL + screen) >> 20) & 7) > 1;
+}
+
+/* As evergreen_hpd_sense(); the answer counts only while the signal is on. */
+enum r3d_plug r3d_survey_plug(const uint32_t *values, unsigned signal)
+{
+    uint32_t step = 12uL * (signal - 1);
+    if (signal < 1 || signal > 6 || value_of(values, 0x6024uL + step) == ALL_ONES ||
+        !(value_of(values, 0x6024uL + step) >> 28 & 1))
+        return R3D_PLUG_UNKNOWN;
+    return value_of(values, 0x601CuL + step) & 2 ? R3D_PLUG_MONITOR : R3D_PLUG_EMPTY;
 }
 
 unsigned r3d_survey_notes(const uint32_t *values)

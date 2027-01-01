@@ -9,7 +9,7 @@
 
 #include <stdint.h>
 
-#define R3D_SURVEY_ROWS  25
+#define R3D_SURVEY_ROWS  39
 #define R3D_SURVEY_SPACE 0x10000uL /* bytes of register area it needs */
 
 struct r3d_survey_row {
@@ -37,5 +37,9 @@ enum r3d_survey_note {
 int r3d_survey_run(r3d_survey_read read, void *context, uint32_t *values);
 
 unsigned r3d_survey_notes(const uint32_t *values);
+
+/* Plug-detect signals 1 to 6. atom_ports.h tells which port each belongs to. */
+enum r3d_plug { R3D_PLUG_UNKNOWN = 0, R3D_PLUG_EMPTY, R3D_PLUG_MONITOR };
+enum r3d_plug r3d_survey_plug(const uint32_t *values, unsigned signal);
 
 #endif

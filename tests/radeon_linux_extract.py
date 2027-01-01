@@ -2,7 +2,8 @@
 """Cut the functions and tables the comparison tests need out of an unmodified
 Linux drivers/gpu/drm/radeon folder. Prints C to stdout.
 
-Linux 6.12 for the start-up. With "draw" as a second argument, Linux 3.10 for
+Linux 6.12 for the start-up, and with "ports" as a second argument for the
+video port table. With "draw" as a second argument, Linux 3.10 for
 the rectangle copy, which later versions no longer have."""
 import re
 import sys
@@ -59,10 +60,24 @@ def draw(folder: Path) -> int:
     return 0
 
 
+def ports(folder: Path) -> int:
+    print(block((folder / "atom.c").read_text(),
+                r"^bool atom_parse_data_header\([^;{]*\)\s*^\{", "}", "atom_parse_data_header"))
+    text = (folder / "radeon_atombios.c").read_text()
+    print(block(text, r"^static const int object_connector_convert\[", "};", "convert"))
+    for name in ("radeon_atombios_lookup_gpio", "radeon_atom_get_hpd_info_from_gpio",
+                 "radeon_get_atom_connector_info_from_object_table"):
+        print(block(text, r"^(?:static )?(?:struct )?\w+ " + name + r"\([^;{]*\)\s*^\{",
+                    "}", name))
+    return 0
+
+
 def main() -> int:
     folder = Path(sys.argv[1])
     if sys.argv[2:] == ["draw"]:
         return draw(folder)
+    if sys.argv[2:] == ["ports"]:
+        return ports(folder)
     for name in HEADERS:
         text = (folder / name).read_text()
         print(re.sub(r'^#include "(?!clearstate_defs).*$', "", text, flags=re.M)

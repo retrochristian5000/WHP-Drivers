@@ -19,6 +19,7 @@
 #include "acpi_scan.h"
 #include "vesa_report.h"
 #include "../../common/whp_edid.h"
+#include "../../drivers/display/radeon_hd_6410d/atom_ports.h"
 #include "amd12_topology.h"
 #include "rtl8111e.h"
 #include "dos_version.h"
@@ -305,6 +306,63 @@ static void report_vesa_monitor(void)
         printf("    Monitor's first timing: %ux%u at %lu kHz\n",
                (unsigned int)edid.h_active, (unsigned int)edid.v_active,
                (unsigned long)edid.pixel_clock_khz);
+}
+
+/* The BIOS copy that the computer keeps at C0000h. Plain memory reads. */
+static uint8_t video_bios_byte(void *context, uint32_t offset)
+{
+    uint8_t value = 0u;
+    acpi_read_byte(context, 0xC0000UL + offset, &value);
+    return value;
+}
+
+static int report_video_ports(void)
+{
+    static const char *const refused[] = {
+        "", "Its port table is damaged or cut short.",
+        "No video BIOS at C0000h (normal after a pure UEFI start).",
+        "It is an AMD BIOS, but holds no port table.",
+        "It is not an AMD video BIOS of this kind.",
+        "It lists more ports than this tool can hold."
+    };
+    static struct whp_atom_ports ports;
+    enum whp_atom_result result;
+    unsigned int i, dvi = 0u;
+
+    puts("WHPPROBE: video ports listed in the video BIOS (memory reads only)");
+    result = whp_atom_read_ports(video_bios_byte, 0, 0x10000UL, &ports);
+    if (ports.vendor)
+        printf("    Video BIOS made for PCI %04X:%04X\n",
+               (unsigned int)ports.vendor, (unsigned int)ports.device);
+    if (result != WHP_ATOM_OK) {
+        printf("    %s\n", refused[result]);
+        return 1;
+    }
+    for (i = 0u; i < ports.count; ++i) {
+        const struct whp_atom_port *port = &ports.port[i];
+        printf("    %u. %s, from %s\n", i + 1u,
+               whp_atom_connector_name(port->connector),
+               whp_atom_output_name(port->output));
+        printf("       Converted on the way: %s\n",
+               whp_atom_converter_name(port->converter));
+        if (port->plug)
+            printf("       Plug-detect signal: %u\n", (unsigned int)port->plug);
+        else
+            puts("       Plug-detect signal: none listed");
+        printf("       IDs: %04X %04X %04X %04X, monitor data ",
+               (unsigned int)port->connector, (unsigned int)port->output,
+               (unsigned int)port->converter, (unsigned int)port->device);
+        if (port->has_ddc)
+            printf("%02Xh\n", (unsigned int)port->ddc);
+        else
+            puts("not listed");
+        if (whp_atom_is_dvi(port) && !whp_atom_is_analog(port) && !port->converter)
+            ++dvi;
+    }
+    printf("    %u way(s) out; %u DVI, digital, straight from the graphics chip\n",
+           ports.count, dvi);
+    puts("    This shows the wiring, not which monitor is plugged in.");
+    return 0;
 }
 
 static int report_vesa(void)
@@ -1212,7 +1270,7 @@ static int menu_main(void)
             printf(" %c %u. %s\n", i == selected ? '>' : ' ',
                    i, whp_probe_menu_label(i));
         puts("\n[Up/Down] Select [Enter/1-9] Open [Esc/0] Exit");
-        puts("Batch reports: WHPPROBE /R, /A, /M, /C or /V");
+        puts("Batch reports: WHPPROBE /R, /A, /M, /C, /D or /V");
         puts("Read-only inspection; no driver installation.");
         action = whp_probe_menu_key(&selected, menu_read_key());
         if (action == WHP_MENU_EXIT) {
@@ -1234,6 +1292,7 @@ static int menu_main(void)
             puts("Boundary does not measure free RAM.");
             puts("\n[M] Memory/PCI survey  [C] ACPI scan  [Enter/Esc] Menu");
             puts("VESA video report: run WHPPROBE /V > VESA.TXT");
+            puts("Video ports: run WHPPROBE /D > PORTS.TXT");
             for (;;) {
                 int key = menu_read_key();
                 if (key == 13 || key == 27)
@@ -1285,6 +1344,9 @@ int main(int argc, char **argv)
     if (argc == 2 && (strcmp(argv[1], "/V") == 0 ||
                       strcmp(argv[1], "--vesa") == 0))
         return report_vesa();
+    if (argc == 2 && (strcmp(argv[1], "/D") == 0 ||
+                      strcmp(argv[1], "--ports") == 0))
+        return report_video_ports();
     if (argc == 2 && (strcmp(argv[1], "/M") == 0 ||
                       strcmp(argv[1], "--memory") == 0))
         return report_memory_resources(0);
@@ -1301,11 +1363,12 @@ int main(int argc, char **argv)
     }
     if (argc == 2 && (strcmp(argv[1], "/?") == 0 ||
                       strcmp(argv[1], "--help") == 0)) {
-        puts("WHPPROBE [/R|/A|/M|/S|/C|/V|/?]");
+        puts("WHPPROBE [/R|/A|/M|/S|/C|/D|/V|/?]");
         puts("No option: DOS menu when interactive; report if redirected.");
         puts("/R = standard report; /A = all PCI; /M = memory survey.");
         puts("/S = explicit COM1-4 BIOS status; may consume UART flags.");
         puts("/C = read-only legacy ACPI firmware scan.");
+        puts("/D = video ports (DVI, VGA) in the video BIOS; reads memory only.");
         puts("/V = VESA video BIOS report; sets no video mode.");
         return 0;
     }

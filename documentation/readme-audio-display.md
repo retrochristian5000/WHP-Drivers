@@ -364,9 +364,9 @@ a valid analog EDID without claiming a digital signal is available.
 
 EDID is shared by VGA, DVI and other connectors: the `digital_input`
 field **does not identify a DVI port** or distinguish DVI-D from DVI-I.
-An ATOMBIOS connector-object path, board connector routing, DDC GPIO/I2C
-pin mapping, optional hot-plug behavior, and encoder/transmitter mapping
-still need read-only firmware/hardware verification. No EDID timing is
+`WHPPROBE /D` now reads the ATOMBIOS connector-object paths, the DDC line and
+the hot-plug signal of each port; see [Video ports](video-ports.md). No reading
+from the HP exists yet. No EDID timing is
 authorized for programming and no TMDS encoder/PLL writes are implemented.
 Single-link/dual-link capabilities and monitor clock limits also remain
 unknown. The existing Windows 95 `VGA.DRV` route remains untouched.

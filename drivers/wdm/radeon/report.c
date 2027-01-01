@@ -77,6 +77,14 @@ void whpr3d_print(const struct whpr3d_report *r,
         add_hex(&t, r->values[i], 8); add(&t, "  ");
         add(&t, r3d_survey[i].name); pad(&t, 54); add(&t, r3d_survey[i].asks); END();
     }
+    for (i = 1; i <= 6; ++i) {
+        enum r3d_plug plug = r3d_survey_plug(r->values, i);
+        if (plug == R3D_PLUG_UNKNOWN) continue;
+        START(); add(&t, "Plug-detect "); add_hex(&t, i, 1);
+        add(&t, plug == R3D_PLUG_MONITOR ? ": a monitor answers" : ": nothing plugged in");
+        END();
+    }
+    line(context, "WHPPROBE /D in plain DOS shows which port has which plug-detect number.");
     found = r3d_survey_notes(r->values);
     for (i = 0; i < sizeof(notes) / sizeof(notes[0]); ++i)
         if (found & notes[i].note) line(context, notes[i].say);

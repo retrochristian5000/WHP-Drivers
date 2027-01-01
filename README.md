@@ -53,7 +53,8 @@ in the linked technical documentation rather than expanding this overview.
 | Windows 98 SE DirectX (games) | 2D DirectDraw built and picture-tested under Wine; no Direct3D hardware; not yet loaded by Windows | [DirectX support](documentation/directx.md) |
 | Windows 9x OpenGL (screen savers, games) | Driver no longer names a missing OpenGL driver, so Windows can use its own software OpenGL; not yet loaded by Windows | [OpenGL support](documentation/opengl.md) |
 | Windows 98 SE display driver (GDI) | Builds a `.DRV`/`.VXD` pair for QEMU's test card; not yet loaded by Windows; Radeon ID still disabled | [Display driver](documentation/win98se-display.md) |
-| WDM Radeon register reader (Windows 98 SE, Me, 2000, XP) | Reads 25 registers and never writes to the card; loaded and removed by Wine, not yet by Windows; no real Radeon read yet | [WDM and the Radeon](documentation/wdm-radeon.md) |
+| Video ports (DVI and VGA) | Port table of the video BIOS read by `WHPPROBE /D`; tested with made-up BIOSes in DOS and against Linux; nothing read from the HP yet | [Video ports](documentation/video-ports.md) |
+| WDM Radeon register reader (Windows 98 SE, Me, 2000, XP) | Reads 39 registers and never writes to the card; loaded and removed by Wine, not yet by Windows; no real Radeon read yet | [WDM and the Radeon](documentation/wdm-radeon.md) |
 | WDM skeleton (Windows 98 SE, Me, 2000, XP) | Builds a test `.SYS`; its start and stop code also ran under Wine, not yet under Windows | [WDM skeleton](documentation/wdm-skeleton.md), [98 SE and XP compared](documentation/wdm-98-and-xp.md) |
 | Pavilion p6-2310 USB controllers, SATA, AMD PCIe | Hardware-class inventory, not proof of an attached USB device or active RAID | [Pavilion hardware](documentation/readme-pavilion-hardware.md) |
 | DOS `WHPPROBE.EXE` | Opt-in OpenWatcom MZ build and firmware/PCI diagnostics; not a USB device driver | [DOS probe and packaging](documentation/readme-dos-probe.md) |
@@ -66,6 +67,7 @@ in the linked technical documentation rather than expanding this overview.
 ```sh
 ./build test-common
 ./build test-radeon-3d
+./build test-video-ports
 ./build test-wdm
 ./build test-win98se-display
 ./build test-usb-pci-hci
