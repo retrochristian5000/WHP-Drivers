@@ -15,4 +15,7 @@ void WINAPI MmUnmapIoSpace(PVOID address, ULONG bytes);
 ULONG WINAPI HalGetBusDataByOffset(ULONG type, ULONG bus, ULONG slot,
                                    PVOID buffer, ULONG offset, ULONG length);
 
+/* 1.10h and later is Windows 2000 and later; 98 is 1.00 and Me is 1.05. */
+BOOLEAN WINAPI IoIsWdmVersionAvailable(UCHAR major, UCHAR minor);
+
 #endif

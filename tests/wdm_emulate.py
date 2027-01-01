@@ -22,8 +22,10 @@ from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX,
 
 SUCCESS, PENDING = 0x00000000, 0x00000103
 UNSUCCESSFUL, INVALID_REQUEST = 0xC0000001, 0xC0000010
+BUSY = 0x80000011
 MORE_PROCESSING, NOT_READY, NOT_SUPPORTED = 0xC0000016, 0xC00000A3, 0xC00000BB
-CREATE, CLOSE, READ, POWER, WMI, PNP = 0x00, 0x02, 0x03, 0x16, 0x17, 0x1B
+CREATE, CLOSE, READ, CLEANUP = 0x00, 0x02, 0x03, 0x12
+POWER, WMI, PNP = 0x16, 0x17, 0x1B
 START, QUERY_REMOVE, REMOVE, CANCEL_REMOVE = 0, 1, 2, 3
 STOP, QUERY_STOP, CANCEL_STOP, QUERY_CAPS, SURPRISE = 4, 5, 6, 9, 0x17
 
@@ -245,9 +247,14 @@ class Kernel:
         return status
 
     # Driver lifetime
+    def new_driver(self):
+        driver = self.alloc(0xA8)
+        self.w32(driver + 0x18, self.alloc(0x20))
+        return driver
+
     def start_driver(self):
-        self.driver, extension = self.alloc(0xA8), self.alloc(0x20)
-        self.w32(self.driver + 0x18, extension)
+        self.driver = self.new_driver()
+        extension = self.r32(self.driver + 0x18)
         path = self.alloc(8)
         expect(self.call(self.entry, self.driver, path) == SUCCESS, "DriverEntry")
         self.add_device_routine = self.r32(extension + 4)
@@ -307,8 +314,11 @@ def windows_2000(k):
     expect(opens(k) == NOT_READY, "opened while stopping")
     k.pnp(CANCEL_STOP)
     expect(opens(k) == SUCCESS, "cancelled stop did not restore the device")
-    k.pnp(QUERY_STOP, STOP, START, QUERY_REMOVE, CANCEL_REMOVE)
-    expect(opens(k) == SUCCESS, "cancelled removal did not restore the device")
+    k.pnp(QUERY_STOP, STOP, START)
+    expect(k.send(CLOSE) == SUCCESS, "close")
+    k.pnp(QUERY_REMOVE, CANCEL_REMOVE)
+    expect(opens(k) == SUCCESS and k.send(CLOSE) == SUCCESS,
+           "cancelled removal did not restore the device")
     k.pnp(QUERY_REMOVE, REMOVE)
 
 
@@ -325,6 +335,23 @@ def windows_98_failed_start(k):
     expect(k.send(PNP, START) == UNSUCCESSFUL, "failed start was hidden")
     expect(opens(k) == NOT_READY, "opened after a failed start")
     k.pnp(STOP, REMOVE)
+
+
+def program_still_open(k):
+    """On Windows 98 and Me only the driver can refuse this."""
+    k.pnp(START)
+    expect(opens(k) == SUCCESS and opens(k) == SUCCESS, "open twice")
+    for _ in range(2):
+        passed = len(k.bus_seen)
+        expect(k.send(PNP, QUERY_REMOVE) == BUSY, "removal allowed while open")
+        expect(len(k.bus_seen) == passed, "refused request was passed down")
+        expect(opens(k) == SUCCESS and k.send(CLOSE) == SUCCESS, "refusal changed state")
+        k.pnp(CANCEL_REMOVE)                          # Windows always follows up
+        expect(opens(k) == SUCCESS and k.send(CLOSE) == SUCCESS, "lost after refusal")
+        expect(k.send(CLEANUP) == SUCCESS and k.send(CLOSE) == SUCCESS, "close")
+    k.pnp(QUERY_REMOVE)
+    expect(opens(k) == NOT_READY, "opened while being removed")
+    k.pnp(CANCEL_REMOVE, QUERY_REMOVE, REMOVE)        # refused open left no count
 
 
 def surprise_removal(k):
@@ -345,7 +372,7 @@ def other_requests(k):
     k.pnp(REMOVE)
 
 
-SCENARIOS = (other_requests, surprise_removal, windows_2000,
+SCENARIOS = (other_requests, program_still_open, surprise_removal, windows_2000,
              windows_98_disable, windows_98_failed_start)
 
 

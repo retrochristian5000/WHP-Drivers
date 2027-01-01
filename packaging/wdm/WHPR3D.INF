@@ -42,6 +42,15 @@ HKR,,NTMPDriver,,WHPR3D.SYS
 [WHPR3D.NTx86]
 CopyFiles=@WHPR3DNT.SYS
 
+; Only the system and administrators may open the driver. Windows 98 has no
+; such rules.
+[WHPR3D.NTx86.HW]
+AddReg=WHPR3D.Access
+
+[WHPR3D.Access]
+HKR,,DeviceCharacteristics,0x00010001,0x00000100
+HKR,,Security,,"D:P(A;;GA;;;SY)(A;;GR;;;BA)"
+
 [WHPR3D.NTx86.Services]
 AddService=WHPR3D,0x00000002,WHPR3D.Service
 

@@ -5,6 +5,8 @@ anything it does not recognize; each driver's checker owns its own rules.
 """
 from __future__ import annotations
 
+import re
+
 MAX_CHARS = 32_768
 
 
@@ -39,7 +41,9 @@ def parse(text: str, sections: tuple[str, ...],
                 raise InfError(f"line {number}: unexpected or duplicate section {current}")
             found[current] = [] if current in list_sections else {}
             continue
-        if current is None or ";" in line or line.startswith("#"):
+        # Access rules hold semicolons, but only inside quotes.
+        bare = re.sub(r'"[^"]*"', '""', line)
+        if current is None or ";" in bare or line.startswith("#"):
             raise InfError(f"line {number}: unexpected active installation directive")
         if current in list_sections:
             found[current].append(line)

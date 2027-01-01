@@ -14,8 +14,10 @@ from whp_inf import InfError, parse
 FOLDER = Path(__file__).resolve().parents[1] / "packaging/wdm"
 
 
-def expected(name: str, nt_name: str, device_id: str, disk: str, device: str) -> dict:
-    """Every line the file may hold. "nt_name" is the file for 2000 and XP."""
+def expected(name: str, nt_name: str, device_id: str, disk: str, device: str,
+             access: list[str] | None = None) -> dict:
+    """Every line the file may hold. "nt_name" is the file for 2000 and XP, and
+    "access" says there who may open the driver."""
     files = {f"{name}.SYS".lower(): "1", f"{nt_name}.SYS".lower(): "1"}
     low = name.lower()
     return {
@@ -34,6 +36,8 @@ def expected(name: str, nt_name: str, device_id: str, disk: str, device: str) ->
         low: {"copyfiles": f"@{name}.SYS", "addreg": f"{name}.Reg"},
         f"{low}.reg": ["HKR,,DevLoader,,*ntkern", f"HKR,,NTMPDriver,,{name}.SYS"],
         f"{low}.ntx86": {"copyfiles": f"@{nt_name}.SYS"},
+        **({f"{low}.ntx86.hw": {"addreg": f"{name}.Access"},
+            f"{low}.access": access} if access else {}),
         f"{low}.ntx86.services": {
             "addservice": f"{name},0x00000002,{name}.Service",
         },
@@ -54,7 +58,10 @@ def expected(name: str, nt_name: str, device_id: str, disk: str, device: str) ->
 FILES = {
     "WHPR3D.INF": expected("WHPR3D", "WHPR3DNT", "*WHP0002",
                            "WHP Radeon reader test disk",
-                           "WHP Radeon register reader (test only)"),
+                           "WHP Radeon register reader (test only)",
+                           # FILE_DEVICE_SECURE_OPEN; system all, administrators read.
+                           ["HKR,,DeviceCharacteristics,0x00010001,0x00000100",
+                            'HKR,,Security,,"D:P(A;;GA;;;SY)(A;;GR;;;BA)"']),
     "WHPWDM.INF": expected("WHPWDM", "WHPWDM", "*WHP0001",
                            "WHP WDM skeleton test disk",
                            "WHP WDM skeleton (virtual test device)"),
@@ -63,8 +70,8 @@ FILES = {
 
 def validate(text: str, name: str = "WHPWDM.INF") -> None:
     wanted = FILES[name]
-    registry = name.lower().replace(".inf", ".reg")
-    sections, comments = parse(text, tuple(wanted), (registry,))
+    lists = tuple(key for key, lines in wanted.items() if isinstance(lines, list))
+    sections, comments = parse(text, tuple(wanted), lists)
     for section, lines in wanted.items():
         if sections[section] != lines:
             raise InfError(f"unexpected change in [{section}]")

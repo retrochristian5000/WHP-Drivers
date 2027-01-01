@@ -14,8 +14,9 @@ import sys
 from unicorn import (UC_HOOK_INSN, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE)
 from unicorn.x86_const import UC_X86_INS_IN, UC_X86_INS_OUT, UC_X86_REG_EFLAGS
 
-from wdm_emulate import (CLOSE, CREATE, Failure, INVALID_REQUEST, IRP_SIZE, Kernel,
-                         NOT_READY, PNP, REMOVE, START, STACK_SLOT, STOP, SUCCESS, expect)
+from wdm_emulate import (CLEANUP, CLOSE, CREATE, Failure, INVALID_REQUEST, IRP_SIZE,
+                         Kernel, NOT_READY, NOT_SUPPORTED, PNP, REMOVE, START, STACK_SLOT,
+                         STOP, SUCCESS, SURPRISE, expect)
 
 CONTROL, SURVEY = 0x0E, 0x00226000
 TOO_SMALL, NAME_TAKEN = 0xC0000023, 0xC0000035
@@ -40,6 +41,7 @@ class RadeonKernel(Kernel):
         "HalGetBusDataByOffset": (6, False, False),
         "IoCreateSymbolicLink": (2, False, False),
         "IoDeleteSymbolicLink": (1, False, False),
+        "IoIsWdmVersionAvailable": (2, False, False),
         "MmMapIoSpace": (4, False, False),
         "MmUnmapIoSpace": (2, False, False),
     }
@@ -47,6 +49,7 @@ class RadeonKernel(Kernel):
     def __init__(self, image, base, nt):
         super().__init__(image, base)
         self.nt = nt
+        self.version = (1, 0x20) if nt else (1, 0x00)
         expect(("HalGetBusDataByOffset" in self.stubs.values()) == nt, "wrong PCI method")
         self.pci = {0x08: header()}
         self.links, self.maps, self.read = set(), 0, []
@@ -141,6 +144,10 @@ class RadeonKernel(Kernel):
         self.links.remove(self.text(link))
         return SUCCESS
 
+    def IoIsWdmVersionAvailable(self, major, minor):
+        # A BOOLEAN is one byte: whatever is above it is garbage.
+        return 0xABCDEF00 | (self.version >= (major & 0xFF, minor & 0xFF))
+
     def MmMapIoSpace(self, low, high, size, cache):
         expect((low, high, size, cache) == (CARD, 0, SPACE, 0), "mapped the wrong memory")
         if self.refuse_map:
@@ -192,7 +199,7 @@ class RadeonKernel(Kernel):
 def reads(k):
     expect(k.ask()[0] == NOT_READY, "answered before start")
     k.pnp(START)
-    expect(k.links == {"\\DosDevices\\WHPR3D"}, "program name missing")
+    expect(k.links == NAME, "program name missing")
     expect(k.send(CREATE) == SUCCESS, "open")
     for _ in range(2):
         k.read.clear()
@@ -237,12 +244,44 @@ def refuses(k):
     k.pnp(REMOVE)
 
 
-def name_taken(k):
-    """Another copy has the name: nothing may be left behind."""
-    k.physical = k.new_device(0, 0)
+NAME = {"\\DosDevices\\WHPR3D"}
+
+
+def windows_98(k):
+    """Disabling is only a stop, and a failed start is followed by one."""
+    expect(not k.links, "name visible before start")
+    k.pnp(START)
+    expect(k.links == NAME and k.send(CREATE) == SUCCESS, "start")
+    k.pnp(STOP)                                       # with a program still open
+    expect(not k.links, "a disabled device still has its name")
+    expect(k.ask()[0] == NOT_READY and not k.read, "answered while disabled")
+    expect(k.send(CLOSE) == SUCCESS, "close after disable")
+    k.pnp(START)
+    expect(k.links == NAME and k.ask()[1][1] == OK, "enabled again")
+    k.pnp(STOP)
     k.refuse_link = True
-    expect(k.call(k.add_device_routine, k.driver, k.physical) == NAME_TAKEN, "status")
-    expect(len(k.deleted) == 1 and k.detached == 1, "device leaked")
+    expect(k.send(PNP, START) == NAME_TAKEN, "start without a name")
+    expect(k.ask()[0] == NOT_READY, "answered after a failed start")
+    k.pnp(STOP, REMOVE)
+
+
+def windows_xp(k):
+    """A surprise is announced first; removal waits until programs let go."""
+    k.pnp(START)
+    expect(k.send(CREATE) == SUCCESS and k.ask()[1][1] == OK, "start")
+    k.pnp(SURPRISE)
+    expect(not k.links, "the name outlived a surprise removal")
+    k.read.clear()
+    expect(k.ask()[0] == NOT_READY and not k.read, "touched a card that is gone")
+    expect(k.send(CLEANUP) == SUCCESS and k.send(CLOSE) == SUCCESS, "close")
+    k.pnp(REMOVE)
+
+
+def name_taken(k):
+    """Another copy has the name; Windows 2000 and later remove at once."""
+    k.refuse_link = True
+    expect(k.send(PNP, START) == NAME_TAKEN, "start without a name")
+    k.pnp(REMOVE)
 
 
 def main(argv):
@@ -252,22 +291,30 @@ def main(argv):
     runs = 0
     for path in map(Path, argv[1:]):
         nt = path.stem.upper().endswith("NT")
-        for scenario in (name_taken, reads, refuses):
+        image = path.read_bytes()
+        for scenario in (name_taken, reads, refuses, windows_98, windows_xp):
             for base in (0x00010000, 0x0F7E3000):
-                k = RadeonKernel(path.read_bytes(), base, nt)
+                k = RadeonKernel(image, base, nt)
                 try:
                     k.start_driver()
-                    if scenario is not name_taken:
-                        k.add_device()
+                    k.add_device()
                     scenario(k)
-                    if scenario is not name_taken:
-                        k.finish()
+                    k.finish()
                     expect(not k.links, "program name left behind")
                 except Exception as exc:
                     print(f"FAILED {path.name} {scenario.__name__} base={base:#x}: {exc}",
                           file=sys.stderr)
                     return 1
                 runs += 1
+        for version in ((1, 0x00), (1, 0x05), (1, 0x10), (1, 0x20), (1, 0x30)):
+            k = RadeonKernel(image, 0x00010000, nt)
+            k.version = version
+            status = k.call(k.entry, k.new_driver(), k.alloc(8))
+            wanted = SUCCESS if nt == (version >= (1, 0x10)) else NOT_SUPPORTED
+            if status != wanted:
+                print(f"FAILED {path.name} on WDM {version}: {status:#x}", file=sys.stderr)
+                return 1
+            runs += 1
     print(f"WHP-Drivers: Radeon register reader passed {runs} emulated runs, no write to "
           "the card (simulated kernel and card, NOT Windows)")
     return 0

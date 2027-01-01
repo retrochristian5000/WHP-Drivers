@@ -33,7 +33,9 @@ void __cdecl start(void)
     out.screen = GetStdHandle(STD_OUTPUT_HANDLE);
     driver = CreateFileA("\\\\.\\WHPR3D", GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL);
     if (driver == INVALID_HANDLE_VALUE) {
-        line(&out, "WHPR3D is not running. Check \"WHP Radeon register reader\" in Device Manager.");
+        line(&out, GetLastError() == ERROR_ACCESS_DENIED
+                       ? "Windows did not allow it. Use an administrator account."
+                       : "WHPR3D is not running. Check \"WHP Radeon register reader\" in Device Manager.");
         ExitProcess(1);
     }
     if (!DeviceIoControl(driver, WHPR3D_CONTROL_SURVEY, NULL, 0, &report,

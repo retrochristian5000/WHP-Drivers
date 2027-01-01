@@ -38,7 +38,11 @@ Windows 98 SE ignores the normal WDM request for a card's PCI settings. The
 only method known to work there is PCI's own ports, `CF8h` and `CFCh`. Those
 are safe with interrupts off on Windows 98, which uses one processor. They are
 not safe on Windows 2000 and XP with two processor cores, so that file asks
-Windows instead, through `HalGetBusDataByOffset`.
+Windows instead, through `HalGetBusDataByOffset`. **Each file checks the
+Windows version and refuses to load on the wrong family.**
+
+[Windows 98 SE and XP compared](wdm-98-and-xp.md) lists every difference the
+drivers handle.
 
 ### What it refuses
 
@@ -84,6 +88,9 @@ emulated processor.
 4. Disable the device, enable it, remove it, and restart.
 5. Only then try the HP, with a spare disk. Send back `RADEON.TXT`.
 
+On Windows XP, use an administrator account: the setup file lets nobody else
+open the driver. XP may also warn that the driver is not signed.
+
 Seven routines still need step 2 on Windows 98 SE, because no Windows 98 source
 here lists them. They are marked `[WDM]` in the two `ntoskrnl.def` files.
 
@@ -95,4 +102,4 @@ here lists them. They are marked `[WDM]` in the two `ntoskrnl.def` files.
   `evergreend.h`, `evergreen_reg.h` and `radeon_device.c`
 - Microsoft: [HalGetBusDataByOffset](https://learn.microsoft.com/windows-hardware/drivers/ddi/ntddk/nf-ntddk-halgetbusdatabyoffset)
 - Microsoft: [MmMapIoSpace](https://learn.microsoft.com/windows-hardware/drivers/ddi/wdm/nf-wdm-mmmapiospace)
-- Walter Oney: [Windows 98 reports one processor](https://www-user.tu-chemnitz.de/~heha/oney_wdm/chaab.htm)
+- Microsoft: [Windows Me, 98 and 95 use one processor](https://ftp.zx.net.nz/pub/archive/ftp.microsoft.com/MISC/KB/en-us/193/645.HTM), article 193645 (archived copy)

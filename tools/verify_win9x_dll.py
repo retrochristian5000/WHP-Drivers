@@ -21,7 +21,8 @@ BOTH = """CloseHandle CreateDirectoryA CreateFileA DeleteFileA
 ALLOWED = {
     "r3dread.exe": {
         "KERNEL32.DLL": {"CloseHandle", "CreateFileA", "DeviceIoControl",
-                         "ExitProcess", "GetStdHandle", "WriteFile", "lstrlenA"},
+                         "ExitProcess", "GetLastError", "GetStdHandle", "WriteFile",
+                         "lstrlenA"},
     },
     "vmhal9x.dll": {
         "KERNEL32.DLL": set(BOTH) | {

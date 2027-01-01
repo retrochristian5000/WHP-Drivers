@@ -55,8 +55,11 @@ So the WDM skeleton does not replace the shared Windows 9x display driver in
 
 ## Differences the skeleton already handles
 
+The full comparison is in [Windows 98 SE and XP compared](wdm-98-and-xp.md).
+
 | Windows 98 SE behavior | Evidence | Handling |
 | --- | --- | --- |
+| Leaves it to the driver to refuse removal while a program has the device open | Microsoft, handling query-remove | Open programs are counted |
 | Can send stop with no query first, on disable or a failed start | Microsoft, `IRP_MN_STOP_DEVICE` | Stop is accepted from any state |
 | Exports only part of the remove-lock set | Oney, WDM appendix on stubs | Own request counter |
 | Finds the driver through `DevLoader` and `NTMPDriver` | Oney, chapter 12 | Separate INF sections for 98 and NT |

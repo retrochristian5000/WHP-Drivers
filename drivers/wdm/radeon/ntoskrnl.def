@@ -1,8 +1,10 @@
 ; Kernel routines WHPR3D.SYS may import on top of the skeleton's list.
-; Marks as in drivers/wdm/skeleton/ntoskrnl.def.
+; Marks as in drivers/wdm/skeleton/ntoskrnl.def, and:
+; [MS98] = Microsoft's own example calls it on Windows 98.
 LIBRARY ntoskrnl.exe
 EXPORTS
     IoCreateSymbolicLink@8          ; [WDM]
     IoDeleteSymbolicLink@4          ; [WDM]
+    IoIsWdmVersionAvailable@8       ; [MS98]
     MmMapIoSpace@16                 ; [WDM]
     MmUnmapIoSpace@8                ; [WDM]

@@ -38,7 +38,9 @@ struct whp_wdm_device {
     DEVICE_OBJECT *lower;
     struct whp_wdm_pnp pnp;
     volatile LONG requests; /* 1 for the device itself, +1 per active IRP */
+    volatile LONG opens;    /* programs that have the device open */
     KEVENT idle;            /* set when requests reaches zero */
+    int named;              /* programs can find the device */
 };
 
 static void request_end(struct whp_wdm_device *dev)
@@ -67,6 +69,30 @@ static UNICODE_STRING link_string = COUNTED(link_name);
 #else
 #define DEVICE_NAME NULL
 #endif
+
+/* Programs see the name only while the device is started. Windows 98 disables
+ * a device by stopping it, and Windows 2000 and later announce a surprise
+ * removal; the name must be gone after either. Only PnP requests come here,
+ * and Windows sends those one at a time. */
+static NTSTATUS show_name(struct whp_wdm_device *dev)
+{
+#ifdef WHP_WDM_NAME
+    NTSTATUS status = IoCreateSymbolicLink(&link_string, &device_string);
+    if (!NT_SUCCESS(status))
+        return status;
+#endif
+    dev->named = 1;
+    return STATUS_SUCCESS;
+}
+
+static void hide_name(struct whp_wdm_device *dev)
+{
+#ifdef WHP_WDM_NAME
+    if (dev->named)
+        IoDeleteSymbolicLink(&link_string);
+#endif
+    dev->named = 0;
+}
 
 static NTSTATUS complete(IRP *irp, NTSTATUS status)
 {
@@ -108,6 +134,7 @@ static NTSTATUS remove_device(struct whp_wdm_device *dev, IRP *irp)
     DEVICE_OBJECT *lower = dev->lower;
     NTSTATUS status;
 
+    hide_name(dev);
     whp_wdm_pnp_apply(&dev->pnp, WHP_WDM_EVENT_REMOVE);
     /* A real driver stops its hardware here. */
     request_end(dev); /* this IRP */
@@ -116,9 +143,6 @@ static NTSTATUS remove_device(struct whp_wdm_device *dev, IRP *irp)
 
     irp->IoStatus.Status = STATUS_SUCCESS;
     status = pass_down(dev, irp);
-#ifdef WHP_WDM_NAME
-    IoDeleteSymbolicLink(&link_string);
-#endif
     IoDetachDevice(lower);
     IoDeleteDevice(self);
     return status;
@@ -140,6 +164,8 @@ static NTSTATUS WINAPI dispatch_pnp(DEVICE_OBJECT *device, IRP *irp)
         if (NT_SUCCESS(status) &&
             !whp_wdm_pnp_apply(&dev->pnp, WHP_WDM_EVENT_START))
             status = STATUS_INVALID_DEVICE_STATE;
+        else if (NT_SUCCESS(status) && !NT_SUCCESS(status = show_name(dev)))
+            whp_wdm_pnp_apply(&dev->pnp, WHP_WDM_EVENT_STOP);
         status = complete(irp, status);
         request_end(dev);
         return status;
@@ -163,12 +189,14 @@ static NTSTATUS WINAPI dispatch_pnp(DEVICE_OBJECT *device, IRP *irp)
         event = WHP_WDM_EVENT_QUERY_STOP;
         break;
     case IRP_MN_STOP_DEVICE:
+        hide_name(dev);
         event = WHP_WDM_EVENT_STOP;
         break;
     case IRP_MN_QUERY_REMOVE_DEVICE:
         event = WHP_WDM_EVENT_QUERY_REMOVE;
         break;
     case IRP_MN_SURPRISE_REMOVAL:
+        hide_name(dev);
         event = WHP_WDM_EVENT_SURPRISE_REMOVE;
         break;
 
@@ -181,6 +209,11 @@ static NTSTATUS WINAPI dispatch_pnp(DEVICE_OBJECT *device, IRP *irp)
 
     if (!whp_wdm_pnp_apply(&dev->pnp, event)) {
         status = complete(irp, STATUS_INVALID_DEVICE_STATE);
+    } else if (event == WHP_WDM_EVENT_QUERY_REMOVE && dev->opens) {
+        /* Windows 98 and Me leave this check to the driver. The state changes
+         * first, so a program cannot slip in between. */
+        whp_wdm_pnp_apply(&dev->pnp, WHP_WDM_EVENT_CANCEL_REMOVE);
+        status = complete(irp, STATUS_DEVICE_BUSY);
     } else {
         irp->IoStatus.Status = STATUS_SUCCESS;
         status = pass_down(dev, irp);
@@ -218,13 +251,17 @@ static NTSTATUS WINAPI dispatch_system_control(DEVICE_OBJECT *device, IRP *irp)
 static NTSTATUS WINAPI dispatch_open_close(DEVICE_OBJECT *device, IRP *irp)
 {
     struct whp_wdm_device *dev = device->DeviceExtension;
-    int opening = IoGetCurrentIrpStackLocation(irp)->MajorFunction ==
-                  IRP_MJ_CREATE;
+    UCHAR major = IoGetCurrentIrpStackLocation(irp)->MajorFunction;
+    NTSTATUS status = STATUS_SUCCESS;
 
     irp->IoStatus.Information = 0;
-    if (opening && !whp_wdm_pnp_accepts_io(&dev->pnp))
-        return complete(irp, STATUS_DEVICE_NOT_READY);
-    return complete(irp, STATUS_SUCCESS);
+    if (major == IRP_MJ_CREATE)
+        __sync_add_and_fetch(&dev->opens, 1); /* before looking at the state */
+    if (major == IRP_MJ_CREATE && !whp_wdm_pnp_accepts_io(&dev->pnp))
+        status = STATUS_DEVICE_NOT_READY;
+    if (major == IRP_MJ_CLOSE || !NT_SUCCESS(status))
+        __sync_sub_and_fetch(&dev->opens, 1); /* a refused open has no close */
+    return complete(irp, status);
 }
 
 #ifdef WHP_WDM_NAME
@@ -273,6 +310,8 @@ static NTSTATUS WINAPI add_device(DRIVER_OBJECT *driver, DEVICE_OBJECT *physical
     dev = self->DeviceExtension;
     dev->self = self;
     dev->requests = 1;
+    dev->opens = 0;
+    dev->named = 0;
     KeInitializeEvent(&dev->idle, NotificationEvent, FALSE);
     whp_wdm_pnp_init(&dev->pnp);
     dev->lower = IoAttachDeviceToDeviceStack(self, physical);
@@ -280,14 +319,6 @@ static NTSTATUS WINAPI add_device(DRIVER_OBJECT *driver, DEVICE_OBJECT *physical
         IoDeleteDevice(self);
         return STATUS_NO_SUCH_DEVICE;
     }
-#ifdef WHP_WDM_NAME
-    status = IoCreateSymbolicLink(&link_string, &device_string);
-    if (!NT_SUCCESS(status)) {
-        IoDetachDevice(dev->lower);
-        IoDeleteDevice(self);
-        return status;
-    }
-#endif
     self->Flags |= dev->lower->Flags &
                    (DO_BUFFERED_IO | DO_DIRECT_IO | DO_POWER_PAGABLE);
     self->Flags &= ~DO_DEVICE_INITIALIZING;
@@ -304,6 +335,10 @@ NTSTATUS WINAPI DriverEntry(DRIVER_OBJECT *driver, UNICODE_STRING *registry_path
     unsigned int i;
 
     (void)registry_path;
+#ifdef WHP_WDM_NAME
+    if (!whp_wdm_right_windows())
+        return STATUS_NOT_SUPPORTED;
+#endif
     for (i = 0; i <= IRP_MJ_MAXIMUM_FUNCTION; ++i)
         driver->MajorFunction[i] = dispatch_unsupported;
     driver->MajorFunction[IRP_MJ_CREATE] = dispatch_open_close;
