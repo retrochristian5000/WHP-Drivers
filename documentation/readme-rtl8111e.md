@@ -372,3 +372,63 @@ Primary sources:
 - [Microsoft Ethernet multicast-list OID](https://learn.microsoft.com/en-us/windows-hardware/drivers/network/oid-802-3-multicast-list)
 - [Microsoft archived CE 5.0 packet-filter OID (semantic comparison, not Win98 ABI)](https://learn.microsoft.com/en-us/previous-versions/windows/embedded/aa448106(v=msdn.10))
 - [Microsoft public ntddndis.h definitions (modern header, constants cross-check only)](https://github.com/microsoft/win32metadata/blob/main/generation/WinSDK/RecompiledIdlHeaders/shared/ntddndis.h)
+
+## MS-DOS independent DMA foundation
+
+Realtek's [PCIe download catalogue](https://www.realtek.com/Download/List?cate_id=584)
+includes a legacy NDIS2 package (DASH GbE 1.54, 2019-05-29).
+This is evidence that DOS networking is a meaningful target, not proof
+of a specific RTL8111E revision, a defect in the vendor's driver, or
+permission to reuse its implementation. NDIS 2 and packet-driver
+interrupt interfaces are distinct from the Win95 NDIS 3 and Win98 SE
+NDIS 5 interfaces. The new `dos_dma.c/.h` layer is independently
+implemented and currently test-only.
+
+A DOS driver cannot assume that segment:offset points to the physical
+address seen by a PCI bus master. EMM386, QEMM, 386MAX and other V86
+environments may remap memory. Microsoft's
+[Virtual DMA Services PW0519](https://jeffpar.github.io/kbarchive/kb/093/Q93469/)
+defines INT 4Bh AX=8103h/8104h, a 16-byte DDS and physical-address
+lock/unlock results. Use a separately verified provider and independently
+verify PCI bus-to-physical address identity. A bare real-mode route is
+allowed only with positive evidence of identity mapping, not just an
+absent VDS advertisement. Every path also requires caller-verified
+ownership of a resident DOS conventional-memory allocation.
+
+The initial candidate arena uses four 16-byte descriptors per direction
+and eight 1536-byte normal-frame buffers inside roughly 13 KiB of
+conventional memory. It checks the 16-bit segment limit, verified
+conventional-memory upper bound, 32-bit physical address extents and
+256-byte **physical** alignment for both rings. The descriptor alignment
+is corroborated by the [Linux driver's hardware reference](https://github.com/torvalds/linux/blob/master/drivers/net/ethernet/realtek/r8169_main.c);
+the small ring count is a proposed DOS policy, not a tested hardware
+minimum. The arena only calculates offsets and does not allocate or
+initialize descriptors. PCI bus-master DMA is not the ISA 8237 DMA
+controller; the 64 KiB CPU segmentation bound is not a claim about a
+PCIe DMA physical boundary.
+
+VDS lock requests explicitly disallow automatic bounce allocation and
+remapping for this long-lived arena. A shortened or different-region
+successful result is quarantined, as is an unknown transport outcome.
+A successful but unusable physical mapping holds the original DDS until
+unlock. A failed unlock retains the original DDS and prevents freeing
+the arena; neither DMA nor IRQ ownership may still be active when
+releasing. No silent identity fallback, no optimistic success if the
+provider refuses. The platform callback must implement the actual VDS
+interrupt and preserve the provider's lifetime. The current tests use
+only a simulated provider. No live lock, register access, PHY
+initialization, DMA setup, interrupt hooks, or packets are issued.
+
+```sh
+./build test-rtl8111e-dos-dma
+./build rtl8111e-dos-dma-build  # pinned OpenWatcom, test-only MZ
+```
+
+The first runs the portable C89 tests including every alignment, failed
+lock/unlock, malformed mapping, segment boundaries, and above-4 GiB
+overflow. The second compiles/links an independent real 16-bit ABI
+fixture, executed in CI's simulated CPU; it is not installed or included
+in the WHPPROBE release. Real DMA ownership, bus/IRQ resources, exact
+Realtek XID/PHY firmware, reset/configuration sequencing, synchronization,
+NDIS2/packet-driver binding and physical validation remain required
+before a loadable network driver can be released.

@@ -40,6 +40,8 @@ on:
       - tests/pci95-bridge.c
       - drivers/network/rtl8111e/identity.c
       - drivers/network/rtl8111e/rtl8111e.h
+      - drivers/network/rtl8111e/dos_dma.*
+      - tests/rtl8111e-dos-dma*.c
       - tests/rtl8111e-pci-snapshot.c
       - drivers/network/rtl8111e/win98se_pnp.*
       - drivers/network/rtl8111e/miniport_core.*
@@ -101,6 +103,8 @@ on:
       - tests/pci95-bridge.c
       - drivers/network/rtl8111e/identity.c
       - drivers/network/rtl8111e/rtl8111e.h
+      - drivers/network/rtl8111e/dos_dma.*
+      - tests/rtl8111e-dos-dma*.c
       - tests/rtl8111e-pci-snapshot.c
       - drivers/network/rtl8111e/win98se_pnp.*
       - drivers/network/rtl8111e/miniport_core.*

@@ -240,6 +240,7 @@ run_dos_host_tests() {
     step test-dos-stacks
     step test-dos-memory-survey
     step test-rtl8111e-pci-snapshot
+    step test-rtl8111e-dos-dma
     step test-dos-mz
     step test-dos-packages
 }
@@ -288,6 +289,7 @@ run_fast_tests() {
             step test-pci95-bridge
             step test-pci95-bios-read
             step test-rtl8111e-pci-snapshot
+            step test-rtl8111e-dos-dma
             step test-rtl8111e-win98se-pnp
             step test-rtl8111e-ndis50-ethernet
             step test-dos-mz

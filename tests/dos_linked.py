@@ -3,13 +3,13 @@ import re
 import struct
 
 
-def linked_probe(directory):
+def linked_probe(directory, stem="WHPPROBE"):
     from unicorn import Uc, UC_ARCH_X86, UC_MODE_16
     from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_CS,
                                   UC_X86_REG_DS, UC_X86_REG_DX, UC_X86_REG_ES,
                                   UC_X86_REG_SP, UC_X86_REG_SS, UC_X86_REG_IP)
-    image = (directory / "WHPPROBE.EXE").read_bytes()
-    symbols = (directory / "WHPPROBE.MAP").read_text(errors="replace")
+    image = (directory / (stem + ".EXE")).read_bytes()
+    symbols = (directory / (stem + ".MAP")).read_text(errors="replace")
     base, data = 0x1000, 0x5000
     cpu = Uc(UC_ARCH_X86, UC_MODE_16)
     cpu.mem_map(0, 0x100000)

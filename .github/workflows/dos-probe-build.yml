@@ -30,6 +30,8 @@ on:
       - drivers/bus/pci95/**
       - drivers/network/rtl8111e/identity.c
       - drivers/network/rtl8111e/rtl8111e.h
+      - drivers/network/rtl8111e/dos_dma.*
+      - tests/rtl8111e-dos-dma*.c
       - drivers/storage/fch_sata/**
       - drivers/storage/piix3_ide/**
       - drivers/usb/**
@@ -170,6 +172,11 @@ jobs:
           python3 -m venv .build/xms-test-env
           .build/xms-test-env/bin/python -m pip install --no-deps unicorn==2.1.4
           .build/xms-test-env/bin/python tests/test_dos_xms.py .build/dos-pci
+
+      - name: Validate real 16-bit RTL8111E DMA mapping ABI (test only)
+        run: |
+          sh ./build rtl8111e-dos-dma-build
+          .build/xms-test-env/bin/python tests/test_dos_rtl8111e_dma.py .build/rtl8111e-dos-test
 
       - name: Verify the linked EMS probe with and without a manager
         run: .build/xms-test-env/bin/python tests/test_dos_ems.py .build/dos-pci
