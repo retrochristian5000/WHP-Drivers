@@ -154,6 +154,12 @@ jobs:
           test -s .build/dos-pci/WHPPROBE.EXE
           python3 tools/verify_dos_mz.py .build/dos-pci/WHPPROBE.EXE
 
+      - name: Exercise the linked XMS calls against a simulated real-mode manager
+        run: |
+          python3 -m venv .build/xms-test-env
+          .build/xms-test-env/bin/python -m pip install --no-deps unicorn==2.1.4
+          .build/xms-test-env/bin/python tests/test_dos_xms.py .build/dos-pci
+
       - name: Link and validate the separate Radeon real-mode display test
         run: sh ./build dos-radeon-build
 

@@ -45,6 +45,7 @@ class TestDOSPackages(unittest.TestCase):
             self.assertIn(SOURCE.encode(), tar_files["WHPPROBE/BUILD.TXT"])
             self.assertIn(WATCOM.encode(), tar_files["WHPPROBE/BUILD.TXT"])
             self.assertIn(b"/A20", tar_files["WHPPROBE/README.TXT"])
+            self.assertIn(b"/XMS", tar_files["WHPPROBE/README.TXT"])
             self.assertEqual(len(tar_files), 3)
             sums = (root / "out" / "SHA256SUMS").read_text(encoding="ascii")
             for path in (tgz, zip_path):

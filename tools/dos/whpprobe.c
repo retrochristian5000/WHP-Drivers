@@ -15,6 +15,7 @@
 #include "pci_dos_memory.h"
 #include "memory_survey.h"
 #include "a20.h"
+#include "xms.h"
 #include "pci_config_report.h"
 #include "probe_menu.h"
 #include "acpi_scan.h"
@@ -702,7 +703,7 @@ static void print_pci_registers(const uint8_t *cfg, unsigned int length)
 }
 
 /* Firmware memory/resource survey: no RAM patterns or memory allocation.
- * Reads INT 12h, INT 15h memory and A20 metadata, and the BDA.
+ * Reads BIOS and BDA metadata, then asks the installed XMS manager.
  * The BAR comparison reuses the existing read-only PCI BIOS transport.
  */
 static int report_memory_resources(int for_menu)
@@ -771,8 +772,11 @@ static int report_memory_resources(int for_menu)
     else
         puts("  INT 15h/88h extended-memory estimate unavailable.");
     whp_a20_report(stdout);
-    puts("  A0000h-BFFFFh: legacy video; C0000h-FFFFFh: ROM/UMB.");
-    puts("  These are NOT verified physical-RAM allocations.");
+    whp_xms_report(stdout);
+    if (!for_menu) {
+        puts("  A0000h-BFFFFh: legacy video; C0000h-FFFFFh: ROM/UMB.");
+        puts("  These are NOT verified physical-RAM allocations.");
+    }
 
     if (!summary.conventional_valid) {
         puts("  PCI overlap scan unavailable: conventional bound untrusted.");
@@ -858,8 +862,12 @@ static int report_memory_resources(int for_menu)
     if (observations > printed)
         printf("  %u observations omitted (use /M for more).\n",
                observations - printed);
-    puts("  No E820 map, BAR sizes, DMA buffers, RAM health or");
-    puts("  installed-driver ownership verified; hints are not proof.");
+    if (for_menu)
+        puts("  Use /M for details. No E820 map or RAM test.");
+    else {
+        puts("  No E820 map, BAR sizes, DMA buffers, RAM health or");
+        puts("  installed-driver ownership verified; hints are not proof.");
+    }
     return errors ? 1 : 0;
 }
 
@@ -1324,7 +1332,7 @@ static int menu_main(void)
             printf(" %c %u. %s\n", i == selected ? '>' : ' ',
                    i, whp_probe_menu_label(i));
         puts("\n[Up/Down] Select [Enter/1-9] Open [Esc/0] Exit");
-        puts("Batch reports: WHPPROBE /R, /A, /M, /A20, /C, /D or /V");
+        puts("Batch reports: WHPPROBE /R, /A, /M, /A20, /XMS, /C, /D or /V");
         puts("Read-only inspection; no driver installation.");
         action = whp_probe_menu_key(&selected, menu_read_key());
         if (action == WHP_MENU_EXIT) {
@@ -1401,6 +1409,11 @@ int main(int argc, char **argv)
     if (argc == 2 && (strcmp(argv[1], "/D") == 0 ||
                       strcmp(argv[1], "--ports") == 0))
         return report_video_ports();
+    if (argc == 2 && (strcmp(argv[1], "/XMS") == 0 ||
+                      strcmp(argv[1], "--xms") == 0)) {
+        whp_xms_report(stdout);
+        return 0;
+    }
     if (argc == 2 && (strcmp(argv[1], "/A20") == 0 ||
                       strcmp(argv[1], "--a20") == 0)) {
         whp_a20_report(stdout);
@@ -1422,10 +1435,11 @@ int main(int argc, char **argv)
     }
     if (argc == 2 && (strcmp(argv[1], "/?") == 0 ||
                       strcmp(argv[1], "--help") == 0)) {
-        puts("WHPPROBE [/R|/A|/M|/A20|/S|/C|/D|/V|/?]");
+        puts("WHPPROBE [/R|/A|/M|/A20|/XMS|/S|/C|/D|/V|/?]");
         puts("No option: DOS menu when interactive; report if redirected.");
         puts("/R = standard report; /A = all PCI; /M = memory survey.");
         puts("/A20 = BIOS gate state and control methods only (also in /M).");
+        puts("/XMS = XMS manager, HMA, A20 and free blocks (also in /M).");
         puts("/S = explicit COM1-4 BIOS status; may consume UART flags.");
         puts("/C = read-only legacy ACPI firmware scan.");
         puts("/D = video ports (DVI, VGA) in the video BIOS; reads memory only.");

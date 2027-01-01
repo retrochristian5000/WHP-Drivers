@@ -427,6 +427,37 @@ performs no RAM alias test and does no direct controller I/O. The report
 does not establish HMA availability, XMS ownership or usable RAM size.
 Run `./build test-dos-a20` for simulated interrupt and output tests.
 
+#### Extended memory manager (XMS)
+
+Use `WHPPROBE /XMS` or `WHPPROBE --xms` for the manager alone. The
+memory survey also queries XMS before looking for a PCI BIOS. The report
+uses the [XMS specification](https://www.edm2.com/index.php/EXtended_Memory_Specification_v3.0)
+and the [driver interface](https://fd.lod.bz/rbil/interrup/memory/2f4310.html).
+
+- INT 2Fh/4300h must return AL=80h before 4310h supplies the ES:BX
+  entry point. The probe rejects addresses in the IVT, BIOS data area
+  or video aperture and those at or above 1 MiB. It assumes a working
+  installed manager. No particular DOS vendor or CONFIG.SYS name is required.
+- Function 00h identifies the XMS specification version and raw driver
+  revision. HMA presence tells you whether it exists, not who owns it.
+  Function 07h samples A20 separately from the BIOS. A manager can
+  change the state between samples.
+- Compare total free KiB with the largest single free block. The total
+  can span several blocks. Neither number measures installed RAM. On a
+  386 or later with XMS 3.0+, function 88h supplies 32-bit sizes and
+  the highest address known to the manager. Gaps can exist below it.
+  Older systems and managers without 88h use the labeled 16-bit 08h
+  result, limited to 65,535 KiB per field. The HMA is excluded.
+- An absent manager, unsupported query or inconsistent count does not
+  stop the rest of the survey. No blocks or handles are requested,
+  no A20 changes are requested and no HMA or UMB reservation is attempted.
+
+Run `./build test-dos-xms` for synthetic reports. The DOS workflow uses
+the link map to exercise the actual small-model XMS transport inside
+WHPPROBE.EXE against a simulated interrupt and far-call handler.
+
+#### PCI memory comparison
+
 The memory scan uses the preexisting read-only PCI BIOS transport and
 BAR decoder. Only **enabled PCI MMIO BAR base addresses** are checked
 against the credible conventional limit; raw BAR size and the actual
@@ -436,7 +467,7 @@ low-memory gaps, the VGA aperture and ROM/UMB areas are distinguished
 without automatically treating intentional hardware mappings as errors.
 
 This does **not** sweep or modify RAM, test for failing DIMMs, locate
-all DOS allocations, inspect EMS/XMS or drivers' DMA buffers, or obtain
+all DOS allocations, inspect EMS, enumerate XMS handles or inspect drivers' DMA buffers, or obtain
 the modern BIOS E820 physical-memory map. Windows 95 driver ownership
 and physical memory stability remain unverified. The /R and /A reports
 are unchanged; the memory survey is an additional opt-in report.
