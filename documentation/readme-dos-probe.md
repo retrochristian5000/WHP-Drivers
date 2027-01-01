@@ -456,6 +456,33 @@ Run `./build test-dos-xms` for synthetic reports. The DOS workflow uses
 the link map to exercise the actual small-model XMS transport inside
 WHPPROBE.EXE against a simulated interrupt and far-call handler.
 
+#### Expanded memory (EMS)
+
+Run `WHPPROBE /EMS` or `WHPPROBE --ems` from a plain DOS boot. No XMS,
+HIMEM.SYS, EMM386, PCI BIOS or extra program is required. The same
+check runs in `/M` independently of the BIOS estimates and XMS result.
+
+WHPPROBE asks DOS for the INT 67h vector (INT 21h AX=3567h) and reports
+its segment and offset. It checks for the eight-byte EMMXXXX0 name at
+offset 000Ah in the vector segment, following the
+[LIM EMS 4.0 vector technique](https://github.com/OpenRakis/Spice86/wiki/LIM-4.0-Specs-%28EMS%29).
+An empty vector, unsafe address or missing signature ends the EMS check
+without issuing INT 67h. The standalone command returns success and the
+memory survey continues. Capacity remains unknown. An unrecognized hook
+can hide a manager, and this check cannot rule out a physical EMS board.
+
+A recognized handler must pass status (40h) and version (46h) before
+the [page-count query](https://fd.lod.bz/rbil/interrup/memory/6742.html).
+This order avoids the documented DOS 6.0 EMM386 AUTO problem. A manager
+can activate itself in response to a query. Free and total counts are
+in 16 KiB pages. The page-frame segment (41h) is reported separately.
+WHPPROBE never maps, allocates or frees pages, reads frame contents
+or programs EMS hardware. Do not add EMS and XMS totals together because
+the two services can share memory.
+
+`./build test-dos-ems` checks synthetic reports. DOS CI runs the linked
+16-bit detector with simulated vectors and checks every interrupt.
+
 #### PCI memory comparison
 
 The memory scan uses the preexisting read-only PCI BIOS transport and
@@ -467,7 +494,7 @@ low-memory gaps, the VGA aperture and ROM/UMB areas are distinguished
 without automatically treating intentional hardware mappings as errors.
 
 This does **not** sweep or modify RAM, test for failing DIMMs, locate
-all DOS allocations, inspect EMS, enumerate XMS handles or inspect drivers' DMA buffers, or obtain
+all DOS allocations, enumerate EMS or XMS handles or inspect drivers' DMA buffers, or obtain
 the modern BIOS E820 physical-memory map. Windows 95 driver ownership
 and physical memory stability remain unverified. The /R and /A reports
 are unchanged; the memory survey is an additional opt-in report.

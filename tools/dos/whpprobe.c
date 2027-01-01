@@ -16,6 +16,7 @@
 #include "memory_survey.h"
 #include "a20.h"
 #include "xms.h"
+#include "ems.h"
 #include "pci_config_report.h"
 #include "probe_menu.h"
 #include "acpi_scan.h"
@@ -703,7 +704,7 @@ static void print_pci_registers(const uint8_t *cfg, unsigned int length)
 }
 
 /* Firmware memory/resource survey: no RAM patterns or memory allocation.
- * Reads BIOS and BDA metadata, then asks the installed XMS manager.
+ * Reads BIOS and BDA metadata, then checks XMS and EMS independently.
  * The BAR comparison reuses the existing read-only PCI BIOS transport.
  */
 static int report_memory_resources(int for_menu)
@@ -745,7 +746,7 @@ static int report_memory_resources(int for_menu)
 
     if (!whp_memory_survey_decode(&firmware, &summary))
         return 2;
-    puts("Memory resource survey (BIOS metadata; no RAM test)");
+    puts("Memory survey (BIOS, XMS, EMS and PCI, no RAM test)");
     if (summary.conventional_valid)
         printf("  INT 12h conventional boundary: %u KiB (%05lXh)\n",
                (unsigned int)firmware.int12_kb,
@@ -773,6 +774,7 @@ static int report_memory_resources(int for_menu)
         puts("  INT 15h/88h extended-memory estimate unavailable.");
     whp_a20_report(stdout);
     whp_xms_report(stdout);
+    whp_ems_report(stdout);
     if (!for_menu) {
         puts("  A0000h-BFFFFh: legacy video; C0000h-FFFFFh: ROM/UMB.");
         puts("  These are NOT verified physical-RAM allocations.");
@@ -1332,7 +1334,7 @@ static int menu_main(void)
             printf(" %c %u. %s\n", i == selected ? '>' : ' ',
                    i, whp_probe_menu_label(i));
         puts("\n[Up/Down] Select [Enter/1-9] Open [Esc/0] Exit");
-        puts("Batch reports: WHPPROBE /R, /A, /M, /A20, /XMS, /C, /D or /V");
+        puts("Batch reports: WHPPROBE /R, /A, /M, /A20, /XMS, /EMS, /C, /D or /V");
         puts("Read-only inspection; no driver installation.");
         action = whp_probe_menu_key(&selected, menu_read_key());
         if (action == WHP_MENU_EXIT) {
@@ -1409,6 +1411,11 @@ int main(int argc, char **argv)
     if (argc == 2 && (strcmp(argv[1], "/D") == 0 ||
                       strcmp(argv[1], "--ports") == 0))
         return report_video_ports();
+    if (argc == 2 && (strcmp(argv[1], "/EMS") == 0 ||
+                      strcmp(argv[1], "--ems") == 0)) {
+        whp_ems_report(stdout);
+        return 0;
+    }
     if (argc == 2 && (strcmp(argv[1], "/XMS") == 0 ||
                       strcmp(argv[1], "--xms") == 0)) {
         whp_xms_report(stdout);
@@ -1435,11 +1442,12 @@ int main(int argc, char **argv)
     }
     if (argc == 2 && (strcmp(argv[1], "/?") == 0 ||
                       strcmp(argv[1], "--help") == 0)) {
-        puts("WHPPROBE [/R|/A|/M|/A20|/XMS|/S|/C|/D|/V|/?]");
+        puts("WHPPROBE [/R|/A|/M|/A20|/XMS|/EMS|/S|/C|/D|/V|/?]");
         puts("No option: DOS menu when interactive; report if redirected.");
         puts("/R = standard report; /A = all PCI; /M = memory survey.");
         puts("/A20 = BIOS gate state and control methods only (also in /M).");
         puts("/XMS = XMS manager, HMA, A20 and free blocks (also in /M).");
+        puts("/EMS = check INT 67h, then query EMS if present (also in /M).");
         puts("/S = explicit COM1-4 BIOS status; may consume UART flags.");
         puts("/C = read-only legacy ACPI firmware scan.");
         puts("/D = video ports (DVI, VGA) in the video BIOS; reads memory only.");
