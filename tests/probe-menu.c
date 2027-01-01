@@ -20,6 +20,17 @@ int main(void)
     CHECK(whp_probe_menu_key(&selected, 13) == WHP_MENU_OPEN);
     CHECK(whp_probe_menu_key(&selected, 27) == WHP_MENU_EXIT);
     CHECK(whp_probe_menu_key(0, 13) == WHP_MENU_STAY);
+    CHECK(whp_probe_menu_back(27));
+    CHECK(whp_probe_menu_back('q') && whp_probe_menu_back('Q'));
+    CHECK(!whp_probe_menu_back(13) && !whp_probe_menu_back(0x171));
+    CHECK(whp_probe_menu_key(&selected, 'Q') == WHP_MENU_EXIT);
+    CHECK(whp_probe_menu_key(&selected, '0') == WHP_MENU_EXIT);
+    CHECK(whp_probe_menu_key(&selected, 0x14b) == WHP_MENU_STAY && selected == 5u);
+    {
+        unsigned int i;
+        for (i = 1; i <= 9; ++i)
+            CHECK(6u + strlen(whp_probe_menu_label(i)) < 40u);
+    }
     CHECK(whp_probe_menu_matches(9u, cfg, 64u));
     CHECK(!whp_probe_menu_matches(9u, cfg, 63u));
     cfg[11] = 3u; CHECK(whp_probe_menu_matches(4u, cfg, 64u));

@@ -19,6 +19,7 @@
 #include "ems.h"
 #include "pci_config_report.h"
 #include "probe_menu.h"
+#include "menu_dos.h"
 #include "acpi_scan.h"
 #include "vesa_report.h"
 #include "../../common/whp_edid.h"
@@ -35,6 +36,10 @@
 #include "pci_snapshot.h" /* Intel PIIX3 evidence, not ATA port I/O */
 #include "pci_hci.h" /* USB HCI evidence only */
 #include "../probe/probe_scope.h"
+
+/* Zero until an interactive text screen is opened. */
+static struct whp_menu_screen menu_screen;
+static int menu_room(unsigned int wide, unsigned int narrow, const char *title);
 
 static uint8_t config_bytes[WHP_PCI95_BIOS_CONFIG_SIZE];
 static struct whp_pci95_bridge bridge_info;
@@ -103,7 +108,7 @@ static void print_caps(const char *label, int status, unsigned int pcie)
  * read-only historical resources; neither discovers physical ISA slots.
  * Read only the first seven BDA words (COM1-4 and LPT1-3).
  */
-static void probe_legacy_bios(int with_serial_status)
+static int probe_legacy_bios(int with_serial_status)
 {
     union REGS inregs, outregs;
     struct whp_dos_legacy_snapshot snapshot;
@@ -124,7 +129,7 @@ static void probe_legacy_bios(int with_serial_status)
 
     if (!whp_dos_legacy_decode(&snapshot, &report)) {
         puts("Legacy BIOS equipment decoding unavailable.");
-        return;
+        return 1;
     }
     printf("WHPPROBE: BIOS legacy equipment word=%04Xh (not ISA-card detection)\n",
            (unsigned int)report.equipment);
@@ -138,6 +143,8 @@ static void probe_legacy_bios(int with_serial_status)
         puts("    WARNING: BIOS serial count and BDA addresses disagree.");
     if (report.bios_serial_count > WHP_DOS_BDA_COM_PORTS)
         puts("    BIOS serial count exceeds four standard BDA slots.");
+    if (!menu_room(8u, 16u, "BIOS serial ports"))
+        return 0;
     for (i = 0u; i < WHP_DOS_BDA_COM_PORTS; ++i) {
         if (report.com_base[i] == 0u) {
             printf("    COM%u: no BIOS BDA address (presence unknown)\n", i + 1u);
@@ -148,11 +155,15 @@ static void probe_legacy_bios(int with_serial_status)
         if (whp_dos_com_base_conflict(&report, i))
             puts("      WARNING: BDA address also assigned to another COM number.");
     }
+    if (!menu_room(4u, 8u, "BIOS parallel ports"))
+        return 0;
     for (i = 0u; i < WHP_DOS_BDA_LPT_PORTS; ++i)
         if (report.lpt_base[i] != 0u)
             printf("    BIOS LPT%u base=%04Xh (I/O not accessed)\n",
                    i + 1u, (unsigned int)report.lpt_base[i]);
     if (with_serial_status) {
+        if (!menu_room(7u, 14u, "BIOS COM status"))
+            return 0;
         puts("    INT 14h AH=03h BIOS serial status (not UART identification):");
         puts("    CAUTION: BIOS reads may acknowledge latched UART status flags.");
         for (i = 0u; i < WHP_DOS_BDA_COM_PORTS; ++i) {
@@ -177,6 +188,7 @@ static void probe_legacy_bios(int with_serial_status)
         }
     }
     puts("    ISA PnP card identity, IRQ/DMA allocation and physical slots unverified.");
+    return 1;
 }
 
 /* INT 21h/4452h requires carry set on entry. OpenWatcom int86 clears
@@ -581,6 +593,8 @@ static int report_acpi(void)
     } else {
         puts("    No checksum-valid RSDP found in scanned legacy windows.");
     }
+    if (!menu_room(4u, 8u, "ACPI scan notes"))
+        return -1;
     if (result.rejected)
         printf("    Rejected %u malformed or out-of-window candidate(s).\n",
                result.rejected);
@@ -701,13 +715,13 @@ static void print_piix3_ide(const uint8_t *cfg, unsigned int length)
 /* Named fields come only from a BIOS-read PCI configuration snapshot.
  * Never touch a BAR address, read device MMIO or infer active driver support.
  */
-static void print_pci_registers(const uint8_t *cfg, unsigned int length)
+static int print_pci_registers(const uint8_t *cfg, unsigned int length)
 {
     struct whp_pci_config_report r;
     unsigned int index;
     if (!whp_pci_config_report_decode(cfg, length, &r)) {
         puts("    PCI configuration register report unavailable.");
-        return;
+        return 1;
     }
     printf("    PCI registers 00h Vendor=%04Xh Device=%04Xh\n",
            (unsigned int)r.vendor, (unsigned int)r.device);
@@ -721,9 +735,13 @@ static void print_pci_registers(const uint8_t *cfg, unsigned int length)
            (unsigned int)r.cache_line_size, (unsigned int)r.latency_timer,
            (unsigned int)r.header_type, (unsigned int)r.bist,
            (unsigned int)r.irq_line, (unsigned int)r.irq_pin);
+    if (r.bar_count && !menu_room(r.bar_count, 2u * r.bar_count, "PCI base addresses"))
+        return 0;
     for (index = 0u; index < r.bar_count; ++index)
         printf("    PCI %02Xh BAR%u raw=%08lXh (size not probed)\n",
                0x10u + index * 4u, index, (unsigned long)r.bars[index]);
+    if (!menu_room(6u, 10u, "PCI layout and capabilities"))
+        return 0;
     if (r.layout == 0u)
         printf("    PCI 2Ch SubsystemVendor=%04Xh SubsystemDevice=%04Xh\n",
                (unsigned int)r.subsystem_vendor,
@@ -766,6 +784,7 @@ static void print_pci_registers(const uint8_t *cfg, unsigned int length)
         puts("    PCI status does not advertise standard capabilities.");
         break;
     }
+    return 1;
 }
 
 /* Firmware memory/resource survey: no RAM patterns or memory allocation.
@@ -837,7 +856,11 @@ static int report_memory_resources(int for_menu)
                (unsigned int)summary.legacy_extended_kb);
     else
         puts("  INT 15h/88h extended-memory estimate unavailable.");
+    if (!menu_room(2u, 4u, "BIOS A20"))
+        return -1;
     whp_a20_report(stdout);
+    if (!menu_room(5u, 11u, "XMS and EMS"))
+        return -1;
     whp_xms_report(stdout);
     whp_ems_report(stdout);
     if (!for_menu) {
@@ -845,6 +868,8 @@ static int report_memory_resources(int for_menu)
         puts("  These are NOT verified physical-RAM allocations.");
     }
 
+    if (for_menu && !menu_room(7u, 17u, "PCI memory check"))
+        return -1;
     if (!summary.conventional_valid) {
         puts("  PCI overlap scan unavailable: conventional bound untrusted.");
         return 0;
@@ -1222,31 +1247,9 @@ static int run_report(int show_all_pci)
  */
 static void menu_clear(void)
 {
-    union REGS inregs, outregs;
-    unsigned int mode, columns;
     fflush(stdout);
-    memset(&inregs, 0, sizeof(inregs));
-    memset(&outregs, 0, sizeof(outregs));
-    inregs.h.ah = 0x0fu;
-    int86(0x10, &inregs, &outregs);
-    mode = outregs.h.al & 0x7fu;
-    columns = outregs.h.ah;
-    if (mode > 3u && mode != 7u) {
-        puts("\n----------------------------------------");
-        return;
-    }
-    memset(&inregs, 0, sizeof(inregs));
-    inregs.w.ax = 0x0600u;
-    inregs.h.bh = 7u;
-    inregs.w.cx = 0u;
-    inregs.h.dh = 24u;
-    inregs.h.dl = (uint8_t)(columns > 0u && columns <= 80u ?
-                            columns - 1u : 79u);
-    int86(0x10, &inregs, &outregs);
-    memset(&inregs, 0, sizeof(inregs));
-    inregs.h.ah = 2u;
-    inregs.w.dx = 0u;
-    int86(0x10, &inregs, &outregs);
+    if (!whp_menu_clear_text(&menu_screen))
+        puts("\n----------------------------------");
 }
 
 static int menu_read_key(void)
@@ -1261,18 +1264,44 @@ static int menu_read_key(void)
 
 static void menu_header(const char *title)
 {
+    if (menu_screen.columns == 40u) {
+        puts(title);
+        return;
+    }
     puts("WHP Diagnostics - DOS System Probe");
     puts("==================================");
     puts(title);
     puts("----------------------------------");
 }
 
+/* Check the real cursor after DOS has wrapped the previous block. The
+ * largest possible next block is measured in 80- and 40-column rows.
+ * Batch callers never open a menu screen and never wait for input. */
+static int menu_room(unsigned int wide, unsigned int narrow, const char *title)
+{
+    int key;
+    if (!menu_screen.rows)
+        return 1;
+    fflush(stdout);
+    if (whp_menu_fits(&menu_screen, menu_screen.columns < 80u ? narrow : wide))
+        return 1;
+    puts("[Enter/Space] More  [Esc/Q] Menu");
+    do {
+        key = menu_read_key();
+        if (whp_probe_menu_back(key))
+            return 0;
+    } while (key != 13 && key != ' ');
+    menu_clear();
+    menu_header(title);
+    return 1;
+}
+
 static void menu_pause(void)
 {
-    puts("\n[Enter/Esc] Return to menu");
+    puts("[Enter/Esc/Q] Return to menu");
     for (;;) {
         int key = menu_read_key();
-        if (key == 13 || key == 27)
+        if (key == 13 || whp_probe_menu_back(key))
             return;
     }
 }
@@ -1301,10 +1330,10 @@ static int menu_device(const struct whp_pci95_bios_reader *reader,
            (unsigned int)config_bytes[11], (unsigned int)config_bytes[10],
            (unsigned int)config_bytes[9], (unsigned int)config_bytes[14]);
     puts("A PCI identity does not establish a working driver.");
-    puts("\n[R] Registers  [Enter/N] Next device  [Esc/Q] Menu");
+    puts("\n[R] Regs  [Enter/N] Next  [Esc/Q] Menu");
     for (;;) {
         key = menu_read_key();
-        if (key == 27 || key == 'q' || key == 'Q')
+        if (whp_probe_menu_back(key))
             return 0;
         if (key == 13 || key == 'n' || key == 'N')
             return 1;
@@ -1323,11 +1352,12 @@ static int menu_device(const struct whp_pci95_bios_reader *reader,
     printf("%u:%02u.%u  ID %04X:%04X\n", bus, dev, fn, vendor, device);
     if (snapshot_size == 64u)
         puts("Extended snapshot unavailable: header registers only.");
-    print_pci_registers(config_bytes, snapshot_size);
-    puts("\n[Enter/N] Next device  [Esc/Q] Menu");
+    if (!print_pci_registers(config_bytes, snapshot_size))
+        return 0;
+    puts("[Enter/N] Next device  [Esc/Q] Menu");
     for (;;) {
         key = menu_read_key();
-        if (key == 27 || key == 'q' || key == 'Q')
+        if (whp_probe_menu_back(key))
             return 0;
         if (key == 13 || key == 'n' || key == 'N')
             return 1;
@@ -1394,13 +1424,13 @@ static int menu_main(void)
     enum whp_probe_menu_action action;
     for (;;) {
         menu_clear();
-        menu_header("Main menu");
+        menu_header(menu_screen.columns == 40u ? "WHPPROBE - Main menu" : "Main menu");
         for (i = 1u; i <= 9u; ++i)
             printf(" %c %u. %s\n", i == selected ? '>' : ' ',
                    i, whp_probe_menu_label(i));
-        puts("\n[Up/Down] Select [Enter/1-9] Open [Esc/0] Exit");
-        puts("Batch reports: WHPPROBE /R, /A, /M, /A20, /XMS, /EMS, /C, /D or /V");
-        puts("Read-only inspection; no driver installation.");
+        puts("\n[Up/Down] Select  [Enter/1-9] Open");
+        puts("[Esc/Q/0] Exit  WHPPROBE /? for help");
+        puts("Read-only. No driver installation.");
         action = whp_probe_menu_key(&selected, menu_read_key());
         if (action == WHP_MENU_EXIT) {
             menu_clear();
@@ -1419,13 +1449,14 @@ static int menu_main(void)
             else
                 puts("Conventional memory boundary unavailable.");
             puts("Boundary does not measure free RAM.");
-            puts("\n[M] Memory/PCI  [C] ACPI  [Enter/Esc] Menu\n"
-                 "CONFIG.SYS  [T] Stacks  [B] Buffers  [L] Last drive");
-            puts("VESA video report: run WHPPROBE /V > VESA.TXT");
-            puts("Video ports: run WHPPROBE /D > PORTS.TXT");
+            puts("\n[M] Memory/PCI  [C] ACPI");
+            puts("CONFIG.SYS  [T] Stacks  [B] Buffers");
+            puts("            [L] Last drive");
+            puts("WHPPROBE /V (VESA) or /D (ports)");
+            puts("[Enter/Esc/Q] Menu");
             for (;;) {
                 int key = menu_read_key();
-                if (key == 13 || key == 27)
+                if (key == 13 || whp_probe_menu_back(key))
                     break;
                 if (key == 't' || key == 'T' || key == 'b' || key == 'B' ||
                     key == 'l' || key == 'L') {
@@ -1443,32 +1474,33 @@ static int menu_main(void)
                 if (key == 'c' || key == 'C') {
                     menu_clear();
                     menu_header("ACPI firmware observations");
-                    report_acpi();
-                    menu_pause();
+                    if (report_acpi() >= 0)
+                        menu_pause();
                     break;
                 }
                 if (key == 'm' || key == 'M') {
                     menu_clear();
                     menu_header("Memory and PCI resource observations");
-                    report_memory_resources(1);
-                    menu_pause();
+                    if (report_memory_resources(1) >= 0)
+                        menu_pause();
                     break;
                 }
             }
         } else if (selected == 2u) {
             menu_clear();
             menu_header(whp_probe_menu_label(selected));
-            probe_legacy_bios(0);
-            puts("\n[S] Query BIOS COM status   [Enter/Esc] Menu");
+            if (!probe_legacy_bios(0))
+                continue;
+            puts("[S] COM status  [Enter/Esc/Q] Menu");
             for (;;) {
                 int key = menu_read_key();
-                if (key == 13 || key == 27)
+                if (key == 13 || whp_probe_menu_back(key))
                     break;
                 if (key == 's' || key == 'S') {
                     menu_clear();
                     menu_header("Explicit COM BIOS status request");
-                    probe_legacy_bios(1);
-                    menu_pause();
+                    if (probe_legacy_bios(1))
+                        menu_pause();
                     break;
                 }
             }
@@ -1551,7 +1583,7 @@ int main(int argc, char **argv)
         return 2;
     }
     /* Preserve WHPPROBE > PCI.TXT without screen clearing or key input. */
-    if (!isatty(fileno(stdin)) || !isatty(fileno(stdout)))
+    if (!whp_menu_console())
         return run_report(0);
     return menu_main();
 }

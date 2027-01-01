@@ -168,6 +168,9 @@ jobs:
       - name: Verify boot drive lookup in the linked STACKS report
         run: .build/xms-test-env/bin/python tests/test_dos_stacks.py .build/dos-pci
 
+      - name: Verify the linked DOS menu against simulated text screens and redirection
+        run: .build/xms-test-env/bin/python tests/test_dos_menu.py .build/dos-pci
+
       - name: Link and validate the separate Radeon real-mode display test
         run: sh ./build dos-radeon-build
 

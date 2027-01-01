@@ -1254,7 +1254,7 @@ dos_probe_build() {
         "$watcom_bin_dir/wcc" -zq -wx -bt=dos -ms \
             "-fo=$out_dir/a20.obj" "$root/tools/dos/a20.c" ||
             die "DOS A20 BIOS query compilation failed"
-        for source in xms xms_dos ems config_sys stacks buffers lastdrive; do
+        for source in xms xms_dos ems config_sys stacks buffers lastdrive menu_dos; do
             "$watcom_bin_dir/wcc" -zq -wx -bt=dos -ms \
                 "-fo=$out_dir/$source.obj" "$root/tools/dos/$source.c" ||
                 die "DOS memory probe compilation failed: $source.c"
@@ -1308,6 +1308,7 @@ dos_probe_build() {
             file "$out_dir/atom_ports.obj" \
             file "$out_dir/whp_edid.obj" \
             file "$out_dir/probe_menu.obj" \
+            file "$out_dir/menu_dos.obj" \
             file "$out_dir/probe_scope.obj" \
             file "$out_dir/memory_survey.obj" \
             file "$out_dir/a20.obj" \

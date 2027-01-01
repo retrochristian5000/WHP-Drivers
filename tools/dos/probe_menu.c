@@ -1,11 +1,16 @@
 /* Pure menu logic: no DOS calls, hardware reads, or mutable global state. */
 #include "probe_menu.h"
 
+int whp_probe_menu_back(int key)
+{
+    return key == 27 || key == 'q' || key == 'Q';
+}
+
 enum whp_probe_menu_action whp_probe_menu_key(unsigned int *selected, int key)
 {
     if (!selected || *selected < 1u || *selected > 9u)
         return WHP_MENU_STAY;
-    if (key == 27 || key == '0' || key == 'q' || key == 'Q')
+    if (key == '0' || whp_probe_menu_back(key))
         return WHP_MENU_EXIT;
     if (key >= '1' && key <= '9') {
         *selected = (unsigned int)(key - '0');

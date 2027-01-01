@@ -619,15 +619,27 @@ compiles/links the scanner into the actual WHPPROBE MZ executable.
 #### Interactive DOS diagnostics menu
 
 `WHPPROBE.EXE` now opens an MSD-style **read-only** text menu when standard
-input and output are console devices. Navigation: Up/Down or numbers 1-9
-select DOS/memory, legacy BIOS, PCI bridges, display, network, HDA,
-storage, USB, or all PCI functions. Enter opens a category; Esc or Q
-returns to the menu. PCI devices are shown individually: R displays
-the function's standard PCI configuration registers, while Enter/N
-advances to the next device. The menu does not require ANSI.SYS.
+input and output have DOS console capabilities. Use Up and Down to
+select a section, then press Enter. The digits 1–9 open sections
+directly. Esc or Q returns to the main menu from a section and exits
+from the main menu. Zero also exits from the main menu.
 
-Redirected input or output automatically retains the old streaming
-report mode, so existing `WHPPROBE.EXE > PCI.TXT` scripts still work.
+From **1** use M for memory and PCI, C for ACPI, or T, B and L for
+STACKS, BUFFERS and LASTDRIVE. From **2** use S for explicit COM status.
+In a PCI device summary, R reads the configuration registers and
+Enter or N advances to the next device. At a **More** prompt, use Enter
+or Space to continue and Esc or Q to return to the main menu.
+
+WHPPROBE clears and positions the cursor on the active BIOS text page.
+It uses compact headings in 40 columns and checks the cursor before
+long blocks of output. Extended row counts require a plausible BIOS
+data area row count and enough video page storage. The fallback is 25
+rows. Unknown modes use plain separators without clearing or paging.
+No video mode change or ANSI.SYS driver is required.
+
+If either handle is a file, NUL or another non-console device, or DOS
+cannot identify it, the no-argument command streams the report without
+keyboard prompts. Existing `WHPPROBE.EXE > PCI.TXT` scripts still work.
 Force a conventional report with `/R` or all PCI registers with `/A`:
 
 ```text

@@ -100,7 +100,7 @@ static void inspect_line(char *line, unsigned long number, enum whp_config_key k
             }
         }
         entry->malformed = 1;
-        fputs(" has an unreadable drive letter.\n", out);
+        fputs(" unreadable\n", out);
         return;
     }
     if (!decimal(&p, &count))
@@ -127,8 +127,8 @@ static void inspect_line(char *line, unsigned long number, enum whp_config_key k
 
 malformed:
     entry->malformed = 1;
-    fputs(key == WHP_CONFIG_STACKS ? " has an unreadable count,size pair.\n" :
-                                    " has unreadable buffer counts.\n", out);
+    /* A repeated directive can appear eight times on a 40-column page. */
+    fputs(" unreadable\n", out);
 }
 
 int whp_config_can_advise(const struct whp_config_entry *entry, FILE *out,
