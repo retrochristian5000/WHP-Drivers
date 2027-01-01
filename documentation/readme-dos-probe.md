@@ -480,6 +480,40 @@ and [Microsoft KB 232557](https://ftp.zx.net.nz/pub/archive/ftp.microsoft.com/MI
 Run `./build test-dos-lastdrive`, `./build test-dos-buffers` or
 `./build test-dos-stacks` for the combined CONFIG.SYS regression suite.
 
+#### Reviewing HIMEM.SYS A20 machine selection
+
+Run `WHPPROBE /HIMEM`, `WHPPROBE --himem` or press **H** on the DOS
+version and memory screen. An explicit file path can be supplied, just
+as with STACKS. This reports the requested `/MACHINE:` or `/M:` switch
+from an exact HIMEM.SYS DEVICE directive, with numeric and named values
+normalized to the historical handler code. Without a switch it reports
+automatic selection. It does not prove which driver or handler loaded.
+Nonstandard paths/renamed drivers, alternate configuration files and
+DEVICEHIGH placement require separate review. Duplicate drivers or
+switches, conditional commands, menus, includes and incomplete scans
+suppress handler recommendations; non-MS-DOS profiles get no MS-DOS advice.
+
+Microsoft [KB Q72302](https://legacyupdate.net/kb/article/72302/specifying-a20-handlers-with-himem.sys-m-in-ms-dos)
+documents historical handlers 1–17 and their aliases, including AT (1),
+PS/2 (2), Vectra A/A+ (4), FASTHP (14) and Dell XBIOS (17). These names
+identify particular historical machine/firmware methods, not a vendor's
+entire product family. Versions of HIMEM may differ; check the actual
+driver documentation, especially on DOS 7.10/Windows 98. A modern HP
+Pavilion is not identified as a Vectra simply by its vendor name.
+Use `/A20` and `/XMS` to collect current BIOS and manager evidence,
+independently of the file. Even a BIOS report of 8042 or port 92h does
+not establish the correct historical handler. Do not override a working
+configuration. If HIMEM cannot control A20, first confirm the exact
+machine and version, back up CONFIG.SYS, and prepare recovery media.
+Only then consider the documented handler for that hardware; see
+[Microsoft KB Q96711](https://jeffpar.github.io/kbarchive/kb/096/Q96711/)
+for the startup error, verbose output and recovery procedure.
+
+The report uses no XMS/EMS manager, performs no A20 writes or controller
+accesses, and never edits CONFIG.SYS. Run `./build test-dos-himem` for
+the combined host fixtures, including all documented numerical codes and
+aliases. The source-built DOS workflow links the report into WHPPROBE.
+
 #### Read-only memory-resource survey
 
 Choose **DOS version and memory** from the WHPPROBE menu, then press
@@ -624,8 +658,8 @@ select a section, then press Enter. The digits 1–9 open sections
 directly. Esc or Q returns to the main menu from a section and exits
 from the main menu. Zero also exits from the main menu.
 
-From **1** use M for memory and PCI, C for ACPI, or T, B and L for
-STACKS, BUFFERS and LASTDRIVE. From **2** use S for explicit COM status.
+From **1** use M for memory and PCI, C for ACPI, or T, B, L and H for
+STACKS, BUFFERS, LASTDRIVE and HIMEM. From **2** use S for explicit COM status.
 In a PCI device summary, R reads the configuration registers and
 Enter or N advances to the next device. At a **More** prompt, use Enter
 or Space to continue and Esc or Q to return to the main menu.

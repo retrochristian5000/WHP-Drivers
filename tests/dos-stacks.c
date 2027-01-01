@@ -2,6 +2,7 @@
 #include "stacks.h"
 #include "buffers.h"
 #include "lastdrive.h"
+#include "himem.h"
 #include <assert.h>
 #include <string.h>
 
@@ -132,6 +133,55 @@ static const struct config_case lastdrive[] = {
     {WHP_DOS_PROFILE_LEGACY, "", "No MS-DOS profile", "Keep the DOS default"}
 };
 
+static const struct config_case himem[] = {
+    {WHP_DOS_PROFILE_622, "DEVICE=C:\\DOS\\HIMEM.SYS /V",
+     "Automatic handler selection", "Requested handler:"},
+    {WHP_DOS_PROFILE_622, "device = c:\\DOS\\himem.sys /machine:ps2 /v",
+     "Requested handler: 2", "DOS\\HIMEM"},
+    {WHP_DOS_PROFILE_700, "DEVICE=HIMEM.SYS/M:17",
+     "Requested handler: 17", "unreadable"},
+    {WHP_DOS_PROFILE_710, "DEVICE=HIMEM.SYS /M:14 ; /M:4",
+     "Requested handler: 14", "Requested handler: 4"},
+    {WHP_DOS_PROFILE_622, "REM DEVICE=HIMEM.SYS /M:8\r\n;DEVICE=HIMEM.SYS /M:8\nDEVICE=OTHER.SYS /M:8",
+     "No explicit HIMEM", "For confirmed AT"},
+    {WHP_DOS_PROFILE_622, "DEVICE=HIMEMX.EXE /M:1\nDEVICE=NOTHIMEM.SYS /M:14\nDEVICE=HIMEM.SYS.BAK",
+     "No explicit HIMEM", "Requested handler"},
+    {WHP_DOS_PROFILE_622, "DEVICE=HIMEM.SYS /M:0",
+     "No handler recommendation", "For confirmed AT"},
+    {WHP_DOS_PROFILE_622, "DEVICE=HIMEM.SYS /M:18",
+     "No handler recommendation", "For confirmed AT"},
+    {WHP_DOS_PROFILE_622, "DEVICE=HIMEM.SYS /M:65537",
+     "No handler recommendation", "For confirmed AT"},
+    {WHP_DOS_PROFILE_622, "DEVICE=HIMEM.SYS /M:ATX",
+     "No handler recommendation", "For confirmed AT"},
+    {WHP_DOS_PROFILE_622, "DEVICE=HIMEM.SYS /MACHINE:",
+     "No handler recommendation", "For confirmed AT"},
+    {WHP_DOS_PROFILE_622, "DEVICE=HIMEM.SYS /M=1",
+     "No handler recommendation", "For confirmed AT"},
+    {WHP_DOS_PROFILE_622, "DEVICE=HIMEM.SYS /M:1 /MACHINE:2",
+     "No single setting", "For confirmed AT"},
+    {WHP_DOS_PROFILE_622, "DEVICEHIGH=HIMEM.SYS /M:2",
+     "Review syntax/placement", "For confirmed AT"},
+    {WHP_DOS_PROFILE_622, "DEVICE=HIMEM.SYS /M:1\nDEVICE=HIMEM.SYS /M:1",
+     "No single setting", "For confirmed AT"},
+    {WHP_DOS_PROFILE_622, "?DEVICE=HIMEM.SYS /M:2",
+     "No single setting", "For confirmed AT"},
+    {WHP_DOS_PROFILE_622, "DEVICE?=HIMEM.SYS /M:2",
+     "No single setting", "For confirmed AT"},
+    {WHP_DOS_PROFILE_622, "[menu]\nDEVICE=HIMEM.SYS /M:1",
+     "No single setting", "For confirmed AT"},
+    {WHP_DOS_PROFILE_622, "INCLUDE=OTHER\nDEVICE=HIMEM.SYS /M:1",
+     "No single setting", "For confirmed AT"},
+    {WHP_DOS_PROFILE_OTHER, "DEVICE=HIMEM.SYS /M:1",
+     "No MS-DOS profile", "For confirmed AT"},
+    {WHP_DOS_PROFILE_UNVERIFIED, "DEVICE=HIMEM.SYS",
+     "No MS-DOS profile", "For confirmed AT"},
+    {WHP_DOS_PROFILE_622, "STACKS?=0,0\nDEVICE=C:HIMEM.SYS /M:at1",
+     "Requested handler: 11", "No single setting"},
+    {WHP_DOS_PROFILE_622, "DEVICE=HIMEM.SYS /M:8\x1a" "DEVICE=HIMEM.SYS /M:2",
+     "Requested handler: 8", "No single setting"}
+};
+
 typedef int (*report_fn)(FILE *, FILE *, enum whp_dos_api_profile);
 
 static void check(report_fn report, const char *data, size_t size, enum whp_dos_api_profile profile,
@@ -193,5 +243,30 @@ int main(void)
               0, expected, "unreadable");
     }
     puts("DOS LASTDRIVE: all 26 letter counts passed");
+    run_cases("HIMEM", whp_himem_report, himem, ARRAY_COUNT(himem),
+              "DEVICE=HIMEM.SYS", sizeof("DEVICE=HIMEM.SYS"), "For confirmed AT");
+    {
+        static const char *names[] = {
+            "AT","PS2","PT1CASCADE","HPVECTRA","ATT6300PLUS","ACER1100",
+            "TOSHIBA","WYSE","TULIP","ZENITH","AT1","AT2","AT3","FASTHP",
+            "IBM7552","BULLMICRAL","DELL","CSS","PHILIPS"
+        };
+        char line[80];
+        unsigned int n;
+        for (n = 0; n < ARRAY_COUNT(names); ++n) {
+            snprintf(line, sizeof(line), "DEVICE=HIMEM.SYS /MACHINE:%s", names[n]);
+            snprintf(expected, sizeof(expected), "Requested handler: %u",
+                     n < 17 ? n + 1 : n == 17 ? 12 : 13);
+            check(whp_himem_report, line, strlen(line), WHP_DOS_PROFILE_622,
+                  0, expected, "unreadable");
+        }
+        for (n = 1; n <= 17; ++n) {
+            snprintf(line, sizeof(line), "DEVICE=HIMEM.SYS /M:%u", n);
+            snprintf(expected, sizeof(expected), "Requested handler: %u", n);
+            check(whp_himem_report, line, strlen(line), WHP_DOS_PROFILE_622,
+                  0, expected, "unreadable");
+        }
+        puts("DOS HIMEM: 19 aliases and 17 numbers passed");
+    }
     return 0;
 }

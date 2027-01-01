@@ -5,7 +5,7 @@
 #include "dos_version.h"
 
 enum whp_config_key {
-    WHP_CONFIG_STACKS, WHP_CONFIG_BUFFERS, WHP_CONFIG_LASTDRIVE
+    WHP_CONFIG_STACKS, WHP_CONFIG_BUFFERS, WHP_CONFIG_LASTDRIVE, WHP_CONFIG_HIMEM
 };
 
 const char *whp_config_name(enum whp_config_key key);
