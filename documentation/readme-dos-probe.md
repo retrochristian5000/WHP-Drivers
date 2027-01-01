@@ -623,6 +623,33 @@ the two services can share memory.
 `./build test-dos-ems` checks synthetic reports. DOS CI runs the linked
 16-bit detector with simulated vectors and checks every interrupt.
 
+#### DOS Protected Mode Interface (DPMI)
+
+`WHPPROBE /DPMI` (or `--dpmi`) issues the real-mode/V86 installation
+query INT 2Fh AX=1687h. The same check is included in the opt-in /M
+memory survey, independent of the XMS and EMS replies. A nonzero AX is
+reported as not detected, not proof that a program cannot load its own
+DPMI host. No private area is allocated and the returned ES:DI mode
+switch address is displayed but never executed. Do not use INT 31h in
+a real-mode DOS utility just because an INT 31h vector looks present.
+
+The report distinguishes 16-bit-only hosts from hosts advertising
+32-bit clients (BX bit 0), gives the processor code (CL), decimal
+version (DH:DL, e.g. 005Ah is 0.90), and the private-data paragraph
+count converted to bytes. Inconsistent responses such as a null/IVT
+entry, missing outputs, incompatible 286/32-bit flags or an invalid
+minor-version byte suppress capability claims. Reserved flag bits
+remain uninterpreted; the entry address is not dereferenced or treated
+as a proof of host authenticity. This does not infer available
+protected-mode memory, paging, selector counts, DOS extender support
+or Windows version from a host's advertisement. DPMI memory/service
+tests require a separate actual protected-mode client.
+
+See the [DPMI installation-query specification](https://www.delorie.com/djgpp/doc/dpmi/api/2f1687.html)
+and [client initialization](https://www.delorie.com/djgpp/doc/dpmi/ch4.1.html).
+Run `./build test-dos-dpmi` for simulated host replies. The DOS CI also
+exercises the linked real-mode query without entering protected mode.
+
 #### PCI memory comparison
 
 The memory scan uses the preexisting read-only PCI BIOS transport and

@@ -19,6 +19,7 @@
 #include "ata_probe.h"
 #include "xms.h"
 #include "ems.h"
+#include "dpmi.h"
 #include "pci_config_report.h"
 #include "probe_menu.h"
 #include "menu_dos.h"
@@ -930,7 +931,7 @@ static int report_memory_resources(int for_menu)
 
     if (!whp_memory_survey_decode(&firmware, &summary))
         return 2;
-    puts("Memory survey (BIOS, XMS, EMS and PCI, no RAM test)");
+    puts("Memory survey (BIOS, XMS, EMS, DPMI and PCI, no RAM test)");
     if (summary.conventional_valid)
         printf("  INT 12h conventional boundary: %u KiB (%05lXh)\n",
                (unsigned int)firmware.int12_kb,
@@ -966,6 +967,9 @@ static int report_memory_resources(int for_menu)
         return -1;
     whp_xms_report(stdout);
     whp_ems_report(stdout);
+    if (!menu_room(5u, 10u, "DPMI host"))
+        return -1;
+    whp_dpmi_report(stdout);
     if (!for_menu) {
         puts("  A0000h-BFFFFh: legacy video; C0000h-FFFFFh: ROM/UMB.");
         puts("  These are NOT verified physical-RAM allocations.");
@@ -1645,6 +1649,11 @@ int main(int argc, char **argv)
     if (argc == 2 && (strcmp(argv[1], "/D") == 0 ||
                       strcmp(argv[1], "--ports") == 0))
         return report_video_ports();
+    if (argc == 2 && (strcmp(argv[1], "/DPMI") == 0 ||
+                      strcmp(argv[1], "--dpmi") == 0)) {
+        whp_dpmi_report(stdout);
+        return 0;
+    }
     if (argc == 2 && (strcmp(argv[1], "/EMS") == 0 ||
                       strcmp(argv[1], "--ems") == 0)) {
         whp_ems_report(stdout);
@@ -1676,7 +1685,7 @@ int main(int argc, char **argv)
     }
     if (argc == 2 && (strcmp(argv[1], "/?") == 0 ||
                       strcmp(argv[1], "--help") == 0)) {
-        puts("WHPPROBE [/R|/A|/M|/A20|/XMS|/EMS|/S|/C|/D|/V|/?]");
+        puts("WHPPROBE [/R|/A|/M|/A20|/XMS|/EMS|/DPMI|/S|/C|/D|/V|/?]");
         puts("WHPPROBE /STACKS [file] = review CONFIG.SYS interrupt stacks.");
         puts("WHPPROBE /BUFFERS [file] = review CONFIG.SYS disk buffers.");
         puts("WHPPROBE /LASTDRIVE [file] = review the requested drive letter limit.");
@@ -1688,6 +1697,7 @@ int main(int argc, char **argv)
         puts("/ATAFILE file = decode captured 512-byte IDENTIFY data.");
         puts("/A20 = BIOS gate state and control methods only (also in /M).");
         puts("/XMS = XMS manager, HMA, A20 and free blocks (also in /M).");
+        puts("/DPMI = real-mode protected-mode host query; no switch (also /M).");
         puts("/EMS = check INT 67h, then query EMS if present (also in /M).");
         puts("/S = explicit COM1-4 BIOS status; may consume UART flags.");
         puts("/C = read-only legacy ACPI firmware scan.");
