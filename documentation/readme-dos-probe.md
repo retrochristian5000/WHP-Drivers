@@ -390,6 +390,41 @@ WHP_DRIVER_PROFILE=dos-probe ./build.sh incremental
 ./build.sh clean-dos-probe              # cleans only DOS output artifacts
 ```
 
+#### Reviewing interrupt stacks in CONFIG.SYS
+
+Run `WHPPROBE /STACKS` (or `--stacks`) or press **T** in the DOS version
+and memory submenu. DOS function [INT 21h AX=3305h](https://fd.lod.bz/rbil/interrup/dos_kernel/213305.html)
+identifies the boot drive. If that fails, supply a path such as
+`WHPPROBE /STACKS A:\CONFIG.SYS`. A supplied file is evaluated against
+the running DOS profile. The command opens the file read-only. No memory
+manager is required. General hardware reports do not open CONFIG.SYS.
+
+The scan shows line numbers and normalized STACKS or STACKSHIGH pairs.
+It cannot measure interrupt nesting, verify which file was loaded or
+detect commands skipped at boot. Sections, INCLUDE, conditional markers
+and multiple directives suppress advice. Up to eight matches are shown.
+DOS Ctrl-Z ends input. A read error, NUL, line over 255 bytes or input
+over 65,535 bytes stops the scan without advice.
+
+Only the refined MS-DOS 6.22, 7.00 and 7.10 profiles receive MS-DOS
+guidance. A DR-DOS or FreeDOS hint suppresses it. Check STACKSHIGH
+separately on 6.22. With STACKS=0,0 DOS interrupt stack switching is
+disabled. For enabled stacks the reference range is 8–64 stacks of
+32–512 bytes. The byte estimate excludes management overhead.
+
+Keep a stable configuration. For a DOS **Internal Stack Overflow**, back
+up the startup file and test one change at a time. Moving from
+`STACKS=9,128` to `STACKS=9,256` adds 1,152 bytes of stack storage.
+The suggested trial preserves higher counts. At 256 bytes or more,
+check drivers and resident software before increasing storage. This
+report concerns DOS hardware interrupt stacks. WHPPROBE's executable
+stack and Windows virtual memory manager stack pages are separate.
+
+See the [MS-DOS 6.22 STACKS reference](https://freedos.link/OS/Using_MS-DOS_622.pdf#page=949)
+and [Microsoft KB Q82774](https://jeffpar.github.io/kbarchive/kb/082/Q82774/).
+Run `./build test-dos-stacks` for the host fixtures. The DOS workflow
+also checks boot-drive replies in the linked executable.
+
 #### Read-only memory-resource survey
 
 Choose **DOS version and memory** from the WHPPROBE menu, then press

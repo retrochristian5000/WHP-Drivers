@@ -26,6 +26,7 @@
 #include "amd12_topology.h"
 #include "rtl8111e.h"
 #include "dos_version.h"
+#include "stacks.h"
 #include "legacy_bios.h"
 #include "identity.h" /* storage mode evidence only */
 #include "pci_snapshot.h" /* Intel PIIX3 evidence, not ATA port I/O */
@@ -199,13 +200,12 @@ static enum whp_dos_family_hint probe_dos_family(struct whp_dos_version *dos,
 /* Version reporting is separate from PCI BIOS availability and must
  * never enable FAT32, long filename or protected-mode calls by itself.
  */
-static void report_dos_version(void)
+static enum whp_dos_family_hint sample_dos_version(struct whp_dos_version *dos,
+                                                   unsigned int *oem,
+                                                   unsigned int *dr_ax)
 {
     union REGS inregs, outregs;
-    struct whp_dos_version dos;
     unsigned int reported_major, reported_minor, true_major, true_minor;
-    enum whp_dos_family_hint family;
-    unsigned int oem, dr_ax;
     int true_valid;
 
     memset(&inregs, 0, sizeof(inregs));
@@ -214,7 +214,7 @@ static void report_dos_version(void)
     int86(0x21, &inregs, &outregs);
     reported_major = outregs.h.al;
     reported_minor = outregs.h.ah;
-    oem = outregs.h.bh;
+    *oem = outregs.h.bh;
 
     memset(&inregs, 0, sizeof(inregs));
     memset(&outregs, 0, sizeof(outregs));
@@ -226,8 +226,17 @@ static void report_dos_version(void)
                  true_major >= 5u && true_minor < 100u;
 
     whp_dos_version_classify(reported_major, reported_minor, true_valid,
-                             true_major, true_minor, &dos);
-    family = probe_dos_family(&dos, oem, &dr_ax);
+                             true_major, true_minor, dos);
+    return probe_dos_family(dos, *oem, dr_ax);
+}
+
+static void report_dos_version(void)
+{
+    struct whp_dos_version dos;
+    enum whp_dos_family_hint family;
+    unsigned int oem, dr_ax;
+
+    family = sample_dos_version(&dos, &oem, &dr_ax);
     printf("WHPPROBE: reported DOS %u.%02u", (unsigned int)dos.reported_major,
            (unsigned int)dos.reported_minor);
     if (dos.true_known)
@@ -272,6 +281,53 @@ static void report_dos_version(void)
     puts("PCI BIOS discovery is independent of DOS filesystem services.");
 }
 
+
+/* Return a DOS drive number, or zero rather than guessing C: or the
+ * current directory. Kept separate for simulated INT 21h tests. */
+unsigned int whp_stacks_boot_drive(void)
+{
+    union REGS inregs, outregs;
+    memset(&inregs, 0, sizeof(inregs));
+    inregs.w.ax = 0x3305u;
+    int86(0x21, &inregs, &outregs);
+    if (outregs.w.cflag || outregs.h.al == 0xffu ||
+        outregs.h.dl < 1u || outregs.h.dl > 26u)
+        return 0;
+    return outregs.h.dl;
+}
+
+static int report_stacks(const char *path)
+{
+    char boot_file[] = "?:\\CONFIG.SYS";
+    struct whp_dos_version dos;
+    unsigned int drive, oem, dr_ax;
+    FILE *input;
+    int result;
+
+    if (!path) {
+        drive = whp_stacks_boot_drive();
+        if (!drive) {
+            puts("Boot drive unknown. Use WHPPROBE /STACKS path-to-file.");
+            return 1;
+        }
+        boot_file[0] = (char)('A' + drive - 1u);
+        path = boot_file;
+        printf("Boot drive candidate: %s\n", path);
+    } else {
+        puts("Checking supplied file against the running DOS profile.");
+    }
+    input = fopen(path, "rb");
+    if (!input || isatty(fileno(input))) {
+        if (input)
+            fclose(input);
+        puts("Cannot read a configuration file. No stack setting assumed.");
+        return 1;
+    }
+    sample_dos_version(&dos, &oem, &dr_ax);
+    result = whp_stacks_report(input, stdout, dos.profile);
+    fclose(input);
+    return result;
+}
 
 /* INT 12h reports a firmware conventional-memory boundary, not free RAM.
  * No DOS allocator, upper-memory manager, or physical memory mapping calls.
@@ -1354,13 +1410,20 @@ static int menu_main(void)
             else
                 puts("Conventional memory boundary unavailable.");
             puts("Boundary does not measure free RAM.");
-            puts("\n[M] Memory/PCI survey  [C] ACPI scan  [Enter/Esc] Menu");
+            puts("\n[M] Memory/PCI  [C] ACPI  [T] CONFIG.SYS stacks  [Enter/Esc] Menu");
             puts("VESA video report: run WHPPROBE /V > VESA.TXT");
             puts("Video ports: run WHPPROBE /D > PORTS.TXT");
             for (;;) {
                 int key = menu_read_key();
                 if (key == 13 || key == 27)
                     break;
+                if (key == 't' || key == 'T') {
+                    menu_clear();
+                    menu_header("CONFIG.SYS interrupt stacks");
+                    report_stacks(NULL);
+                    menu_pause();
+                    break;
+                }
                 if (key == 'c' || key == 'C') {
                     menu_clear();
                     menu_header("ACPI firmware observations");
@@ -1402,6 +1465,9 @@ static int menu_main(void)
 int main(int argc, char **argv)
 {
     puts(whp_probe_scope_line(WHP_PROBE_SCOPE_DOS_BIOS_PCI));
+    if ((argc == 2 || argc == 3) && (strcmp(argv[1], "/STACKS") == 0 ||
+                                     strcmp(argv[1], "--stacks") == 0))
+        return report_stacks(argc == 3 ? argv[2] : NULL);
     if (argc == 2 && (strcmp(argv[1], "/C") == 0 ||
                       strcmp(argv[1], "--acpi") == 0))
         return report_acpi();
@@ -1443,6 +1509,7 @@ int main(int argc, char **argv)
     if (argc == 2 && (strcmp(argv[1], "/?") == 0 ||
                       strcmp(argv[1], "--help") == 0)) {
         puts("WHPPROBE [/R|/A|/M|/A20|/XMS|/EMS|/S|/C|/D|/V|/?]");
+        puts("WHPPROBE /STACKS [file] = review boot CONFIG.SYS or a supplied file.");
         puts("No option: DOS menu when interactive; report if redirected.");
         puts("/R = standard report; /A = all PCI; /M = memory survey.");
         puts("/A20 = BIOS gate state and control methods only (also in /M).");

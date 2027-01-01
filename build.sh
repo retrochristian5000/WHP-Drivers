@@ -237,6 +237,7 @@ run_dos_host_tests() {
     step test-dos-a20
     step test-dos-xms
     step test-dos-ems
+    step test-dos-stacks
     step test-dos-memory-survey
     step test-rtl8111e-pci-snapshot
     step test-dos-mz
