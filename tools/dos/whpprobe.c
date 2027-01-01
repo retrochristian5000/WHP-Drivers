@@ -27,6 +27,8 @@
 #include "rtl8111e.h"
 #include "dos_version.h"
 #include "stacks.h"
+#include "buffers.h"
+#include "config_sys.h"
 #include "legacy_bios.h"
 #include "identity.h" /* storage mode evidence only */
 #include "pci_snapshot.h" /* Intel PIIX3 evidence, not ATA port I/O */
@@ -296,7 +298,7 @@ unsigned int whp_stacks_boot_drive(void)
     return outregs.h.dl;
 }
 
-static int report_stacks(const char *path)
+static int report_config(const char *path, enum whp_config_key key)
 {
     char boot_file[] = "?:\\CONFIG.SYS";
     struct whp_dos_version dos;
@@ -307,7 +309,8 @@ static int report_stacks(const char *path)
     if (!path) {
         drive = whp_stacks_boot_drive();
         if (!drive) {
-            puts("Boot drive unknown. Use WHPPROBE /STACKS path-to-file.");
+            printf("Boot drive unknown. Use WHPPROBE /%s path-to-file.\n",
+                   key == WHP_CONFIG_BUFFERS ? "BUFFERS" : "STACKS");
             return 1;
         }
         boot_file[0] = (char)('A' + drive - 1u);
@@ -320,11 +323,14 @@ static int report_stacks(const char *path)
     if (!input || isatty(fileno(input))) {
         if (input)
             fclose(input);
-        puts("Cannot read a configuration file. No stack setting assumed.");
+        puts("Cannot read a configuration file. No setting assumed.");
         return 1;
     }
     sample_dos_version(&dos, &oem, &dr_ax);
-    result = whp_stacks_report(input, stdout, dos.profile);
+    if (key == WHP_CONFIG_BUFFERS)
+        result = whp_buffers_report(input, stdout, dos.profile);
+    else
+        result = whp_stacks_report(input, stdout, dos.profile);
     fclose(input);
     return result;
 }
@@ -1410,17 +1416,19 @@ static int menu_main(void)
             else
                 puts("Conventional memory boundary unavailable.");
             puts("Boundary does not measure free RAM.");
-            puts("\n[M] Memory/PCI  [C] ACPI  [T] CONFIG.SYS stacks  [Enter/Esc] Menu");
+            puts("\n[M] Memory/PCI  [C] ACPI  [T] Stacks  [B] Buffers  [Enter/Esc] Menu");
             puts("VESA video report: run WHPPROBE /V > VESA.TXT");
             puts("Video ports: run WHPPROBE /D > PORTS.TXT");
             for (;;) {
                 int key = menu_read_key();
                 if (key == 13 || key == 27)
                     break;
-                if (key == 't' || key == 'T') {
+                if (key == 't' || key == 'T' || key == 'b' || key == 'B') {
+                    int buffers = key == 'b' || key == 'B';
                     menu_clear();
-                    menu_header("CONFIG.SYS interrupt stacks");
-                    report_stacks(NULL);
+                    menu_header(buffers ? "CONFIG.SYS disk buffers" :
+                                          "CONFIG.SYS interrupt stacks");
+                    report_config(NULL, buffers ? WHP_CONFIG_BUFFERS : WHP_CONFIG_STACKS);
                     menu_pause();
                     break;
                 }
@@ -1467,7 +1475,10 @@ int main(int argc, char **argv)
     puts(whp_probe_scope_line(WHP_PROBE_SCOPE_DOS_BIOS_PCI));
     if ((argc == 2 || argc == 3) && (strcmp(argv[1], "/STACKS") == 0 ||
                                      strcmp(argv[1], "--stacks") == 0))
-        return report_stacks(argc == 3 ? argv[2] : NULL);
+        return report_config(argc == 3 ? argv[2] : NULL, WHP_CONFIG_STACKS);
+    if ((argc == 2 || argc == 3) && (strcmp(argv[1], "/BUFFERS") == 0 ||
+                                     strcmp(argv[1], "--buffers") == 0))
+        return report_config(argc == 3 ? argv[2] : NULL, WHP_CONFIG_BUFFERS);
     if (argc == 2 && (strcmp(argv[1], "/C") == 0 ||
                       strcmp(argv[1], "--acpi") == 0))
         return report_acpi();
@@ -1509,7 +1520,9 @@ int main(int argc, char **argv)
     if (argc == 2 && (strcmp(argv[1], "/?") == 0 ||
                       strcmp(argv[1], "--help") == 0)) {
         puts("WHPPROBE [/R|/A|/M|/A20|/XMS|/EMS|/S|/C|/D|/V|/?]");
-        puts("WHPPROBE /STACKS [file] = review boot CONFIG.SYS or a supplied file.");
+        puts("WHPPROBE /STACKS [file] = review CONFIG.SYS interrupt stacks.");
+        puts("WHPPROBE /BUFFERS [file] = review CONFIG.SYS disk buffers.");
+        puts("Omit [file] to check the boot drive's CONFIG.SYS.");
         puts("No option: DOS menu when interactive; report if redirected.");
         puts("/R = standard report; /A = all PCI; /M = memory survey.");
         puts("/A20 = BIOS gate state and control methods only (also in /M).");

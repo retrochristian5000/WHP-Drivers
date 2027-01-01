@@ -425,6 +425,37 @@ and [Microsoft KB Q82774](https://jeffpar.github.io/kbarchive/kb/082/Q82774/).
 Run `./build test-dos-stacks` for the host fixtures. The DOS workflow
 also checks boot-drive replies in the linked executable.
 
+#### Reviewing disk buffers in CONFIG.SYS
+
+Use `WHPPROBE /BUFFERS`, `WHPPROBE --buffers` or **B** on the DOS version
+and memory screen. Supply a path such as `WHPPROBE /BUFFERS A:\CONFIG.SYS`
+to inspect a specific file. Both reports use the same read-only boot-drive
+lookup, input limits and DOS profile checks. Neither requires a memory manager.
+
+For MS-DOS, `BUFFERS=n[,m]` requests 1–99 primary disk buffers. The optional
+secondary count ranges from 0 to 8 and defaults to zero. A trailing comma
+without a value is flagged for review. The DOS 7 profiles also recognize
+`BUFFERSHIGH` as an upper memory request. Placement depends on the boot.
+The scan does not verify which cache drivers are running.
+
+For MS-DOS 6.22, `BUFFERS=20,2` gives an estimate of 10,640 bytes for the
+20 primary buffers alone. Check `MEM /D /P` after boot. If SMARTDrive is
+active, fewer primary buffers may save memory. If ordinary file access is
+slow without SMARTDrive, compare 10–20 buffers under the same workload.
+Back up the file first and change one setting at a time.
+
+Each command has its own counts, syntax and advice. In a file containing
+`BUFFERS=20,2` and `STACKS=9,128`, the stack trial still costs 1,152 extra
+bytes before overhead. Repeated, conditional or malformed BUFFERS entries
+do not change STACKS advice, and the reverse also holds. Sections, INCLUDE
+and incomplete reads affect the entire file and suppress both recommendations.
+
+See [MS-DOS BUFFERS syntax](https://dos-help.soulsphere.org/help.hlp/Buffers.html),
+[MS-DOS tuning notes](https://dos-help.soulsphere.org/help.hlp/Buffers--Notes.html)
+and [Microsoft KB 232557](https://ftp.zx.net.nz/pub/archive/ftp.microsoft.com/MISC/KB/en-us/232/557.HTM).
+Both `./build test-dos-buffers` and `./build test-dos-stacks` run the same
+combined regression suite.
+
 #### Read-only memory-resource survey
 
 Choose **DOS version and memory** from the WHPPROBE menu, then press

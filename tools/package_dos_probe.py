@@ -32,6 +32,7 @@ def package(exe: Path, output_dir: Path, source_sha: str, watcom_sha: str) -> tu
         "Run WHPPROBE.EXE in a compatible real-mode DOS environment.\r\n"
         "Commands: WHPPROBE /?  /R  /A  /M  /A20  /XMS  /EMS  /S  /C  /D  /V\r\n"
         "WHPPROBE /STACKS [file] reviews CONFIG.SYS without editing it.\r\n"
+        "WHPPROBE /BUFFERS [file] checks disk buffer settings the same way.\r\n"
         "This is a diagnostic utility, not an installable hardware driver.\r\n"
         "CI checks compilation and DOS MZ structure only.\r\n"
         "DOS execution and physical hardware compatibility are NOT tested.\r\n"
