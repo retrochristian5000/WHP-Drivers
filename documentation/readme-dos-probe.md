@@ -530,6 +530,22 @@ flagged rather than silently merged.
 WHPPROBE.EXE /M > MEMORY.TXT
 ```
 
+Before the A20 and PCI queries, the report asks INT 15h E820h for
+full-width firmware address ranges on a 386 or newer processor.
+Both the physical base and byte length are 64-bit values. It counts
+nonoverlapping enabled Type 1 ranges, including portions above 4 GiB,
+and reports the highest exclusive end separately. Neither value is
+physical DIMM capacity, DOS free memory or the XMS manager's allocation
+limit. Reserved ranges and disabled descriptors do not count as RAM.
+Unsupported requests, invalid signatures/sizes, arithmetic overflow,
+repeated continuation tokens, conflicting ranges, and maps exceeding
+128 replies produce no total; INT 15h/88h remains a legacy estimate,
+not a fallback total. The CPU test restores FLAGS and older processors
+never execute 386 instructions. All firmware writes are to the
+caller's normal low-memory descriptor buffer, never to described RAM.
+See [ACPI §15.1](https://uefi.org/specs/ACPI/6.5/15_System_Address_Map_Interfaces.html)
+and run `./build test-dos-memory-survey` for the host boundary fixtures.
+
 The survey includes two A20 queries before any PCI enumeration, even
 when the conventional memory limit is untrusted. To ask only about A20,
 use `WHPPROBE /A20` or `WHPPROBE --a20`. For example, capture a snapshot
@@ -618,8 +634,7 @@ low-memory gaps, the VGA aperture and ROM/UMB areas are distinguished
 without automatically treating intentional hardware mappings as errors.
 
 This does **not** sweep or modify RAM, test for failing DIMMs, locate
-all DOS allocations, enumerate EMS or XMS handles or inspect drivers' DMA buffers, or obtain
-the modern BIOS E820 physical-memory map. Windows 95 driver ownership
+all DOS allocations, enumerate EMS or XMS handles or inspect drivers' DMA buffers. Windows 95 driver ownership
 and physical memory stability remain unverified. The /R and /A reports
 are unchanged; the memory survey is an additional opt-in report.
 

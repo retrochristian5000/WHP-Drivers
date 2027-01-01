@@ -1254,7 +1254,7 @@ dos_probe_build() {
         "$watcom_bin_dir/wcc" -zq -wx -bt=dos -ms \
             "-fo=$out_dir/a20.obj" "$root/tools/dos/a20.c" ||
             die "DOS A20 BIOS query compilation failed"
-        for source in xms xms_dos ems config_sys stacks buffers lastdrive himem menu_dos; do
+        for source in xms xms_dos e820 e820_dos ems config_sys stacks buffers lastdrive himem menu_dos; do
             "$watcom_bin_dir/wcc" -zq -wx -bt=dos -ms \
                 "-fo=$out_dir/$source.obj" "$root/tools/dos/$source.c" ||
                 die "DOS memory probe compilation failed: $source.c"
@@ -1313,6 +1313,7 @@ dos_probe_build() {
             file "$out_dir/memory_survey.obj" \
             file "$out_dir/a20.obj" \
             file "$out_dir/xms.obj" file "$out_dir/xms_dos.obj" \
+            file "$out_dir/e820.obj" file "$out_dir/e820_dos.obj" \
             file "$out_dir/ems.obj" \
             file "$out_dir/config_sys.obj" \
             file "$out_dir/stacks.obj" \
@@ -1393,6 +1394,10 @@ test_dos_memory_survey() {
         die "DOS memory survey host compilation failed"
     "$out_dir/dos-memory-survey-host-test" ||
         die "DOS memory survey synthetic regression failed"
+    cc -std=c11 -Wall -Wextra -Werror -I"$root/tools/dos" \
+        "$root/tools/dos/e820.c" "$root/tests/dos-e820.c" \
+        -o "$out_dir/dos-e820-host-test" || die "DOS E820 host compile failed"
+    "$out_dir/dos-e820-host-test" || die "DOS E820 regression failed"
 }
 
 # Synthetic ACPI scan: no real physical memory reads.

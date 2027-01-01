@@ -15,6 +15,7 @@
 #include "pci_dos_memory.h"
 #include "memory_survey.h"
 #include "a20.h"
+#include "e820.h"
 #include "xms.h"
 #include "ems.h"
 #include "pci_config_report.h"
@@ -859,6 +860,9 @@ static int report_memory_resources(int for_menu)
                (unsigned int)summary.legacy_extended_kb);
     else
         puts("  INT 15h/88h extended-memory estimate unavailable.");
+    if (!menu_room(5u, 10u, "BIOS E820 memory map"))
+        return -1;
+    whp_e820_report(stdout);
     if (!menu_room(2u, 4u, "BIOS A20"))
         return -1;
     whp_a20_report(stdout);
@@ -958,9 +962,9 @@ static int report_memory_resources(int for_menu)
         printf("  %u observations omitted (use /M for more).\n",
                observations - printed);
     if (for_menu)
-        puts("  Use /M for details. No E820 map or RAM test.");
+        puts("  Use /M for details. E820 map; no RAM test.");
     else {
-        puts("  No E820 map, BAR sizes, DMA buffers, RAM health or");
+        puts("  No BAR sizes, DMA buffers, RAM health or");
         puts("  installed-driver ownership verified; hints are not proof.");
     }
     return errors ? 1 : 0;

@@ -3,6 +3,7 @@
 #include <stddef.h>
 #include <string.h>
 #include "xms.h"
+#include "wide_regs.h"
 
 typedef char check_xms_layout[
     sizeof(void *) == 2 && offsetof(struct whp_xms, segment) == 2 &&
@@ -27,16 +28,6 @@ int whp_xms_find(struct whp_xms *r)
     r->offset = out.w.bx;
     return 1;
 }
-
-/* NT is fixed on 8086/286 in real mode. Check whether FLAGS bit 14 can
- * change and immediately restore the saved flags. A masked bit in a VDM
- * simply selects the 16-bit query. No 386 instructions in this test. */
-static unsigned int has_wide_regs(void);
-#pragma aux has_wide_regs = \
-    "pushf" "pop dx" "mov ax,dx" "xor ax,4000h" \
-    "push ax" "popf" "pushf" "pop ax" "push dx" "popf" \
-    "xor ax,dx" "and ax,4000h" \
-    value [ax] modify exact [ax dx]
 
 /* Save the destination and segments around the far call. Set BL to zero
  * because some managers leave it untouched on successful 08h calls.
@@ -65,7 +56,7 @@ void whp_xms_call(struct whp_xms *r, unsigned int request)
     r->ax = r->dx = r->cx = 0;
     r->bx = 0x80u;
     if (request == 0x8800u) {
-        if (has_wide_regs())
+        if (whp_dos_has_wide_regs())
             call88(r);
     } else if (request == 0 || request == 0x0700u || request == 0x0800u) {
         call16(r, request);
