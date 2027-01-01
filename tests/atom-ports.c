@@ -45,6 +45,12 @@ static void board(void)
     check(!strcmp(whp_atom_connector_name(p.port[0].connector), "DVI-D"), "DVI name");
     check(!strcmp(whp_atom_connector_name(p.port[1].connector), "VGA"), "VGA name");
     check(!strcmp(whp_atom_output_name(p.port[0].output), "digital output 0, link A"), "output name");
+    check(whp_atom_dvi_limit_khz(&p.port[0]) == 165000, "single link limit");
+    check(whp_atom_dvi_limit_khz(&p.port[1]) == 0, "VGA has no DVI limit");
+    p.port[0].connector = 0x3104;
+    check(whp_atom_dvi_limit_khz(&p.port[0]) == 330000, "dual link limit");
+    p.port[0].connector = 0x3112;
+    check(whp_atom_dvi_limit_khz(&p.port[0]) == 165000, "unclear variant gets the lower limit");
     check(strstr(whp_atom_converter_name(p.port[1].converter), "NUTMEG") != 0, "converter name");
     check(!strcmp(whp_atom_converter_name(0), "none"), "no converter");
 }
@@ -59,6 +65,8 @@ static void dvi_i(void)
     build(bios, paths, 3, one, 1, 0);
     check(run(FIXTURE_BYTES, &p) == WHP_ATOM_OK && p.count == 2, "DVI-I has two ways");
     check(whp_atom_is_analog(&p.port[0]) && !whp_atom_is_analog(&p.port[1]), "analog and digital");
+    check(!whp_atom_dvi_limit_khz(&p.port[0]) && whp_atom_dvi_limit_khz(&p.port[1]) == 330000,
+          "only the digital way has a DVI limit");
     check(p.port[0].plug == 6 && p.port[1].plug == 6, "same socket, same plug-detect");
     check(!strcmp(whp_atom_output_name(p.port[1].output), "digital output 0, link B"), "link B");
 }

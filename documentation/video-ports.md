@@ -4,8 +4,35 @@ HP lists one DVI and one VGA port for the built-in graphics, usable at the same
 time. Built-in video is off while a graphics card is installed.
 
 **Status (2026-12-31):** the tools below work on made-up data, in real DOS and
-under Wine. **Nothing has been read from the HP yet**, so the wiring described
-here is what we expect, not what we know.
+under Wine. **No tool has read the HP yet.** The DVI variant below was seen on
+the HP itself; the rest of the wiring is what we expect, not what we know.
+
+## The DVI socket is DVI-D
+
+Seen on the HP by its owner (2026-12-31): the socket has no separate analog
+pins. Those are the four around the flat blade, and only DVI-I and DVI-A have
+them.
+
+| Variant | Around the flat blade | Three rows of | Carries |
+| --- | --- | --- | --- |
+| DVI-A | 4 pins | 5, 3 and 4 pins | Analog only |
+| **DVI-D, dual link** | **None** | 8 pins | Digital, up to 330 MHz |
+| **DVI-D, single link** | **None** | 6 pins, with a gap in the middle | Digital, up to 165 MHz |
+| DVI-I, dual link | 4 pins | 8 pins | Digital and analog |
+| DVI-I, single link | 4 pins | 6 pins, with a gap in the middle | Digital and analog |
+
+What follows for us:
+
+- **The DVI driver only needs the digital way.** No analog output, and no
+  guessing which kind of monitor is attached.
+- **A plain DVI to VGA adapter cannot work here.** An analog monitor needs the
+  VGA port.
+- **The link type is still open.** A socket can have all 24 holes and still be
+  wired for a single link, so `WHPPROBE /D` is asked as well. Until then, use
+  the lower limit of 165 MHz. It is enough for 1920 by 1200 at 60 Hz with
+  reduced blanking.
+- **If `/D` says DVI-I, the socket wins** on the analog question: a BIOS table
+  can list a way that the board maker did not connect.
 
 ## The two ports are not alike
 
@@ -38,6 +65,7 @@ Example, from a **made-up** BIOS:
 Video BIOS made for PCI 1002:9644
 1. DVI-D, from digital output 0, link A
    Converted on the way: none
+   Digital limit: 165 MHz pixel clock
    Plug-detect signal: 1
 2. VGA, from digital output 2, link A
    Converted on the way: NUTMEG, DisplayPort to VGA
@@ -47,7 +75,8 @@ Video BIOS made for PCI 1002:9644
 | Line | Why it matters |
 | --- | --- |
 | Converted on the way | Tells whether VGA needs a DisplayPort link |
-| DVI-D or DVI-I | DVI-I can also carry an analog signal; DVI-D cannot |
+| Digital limit | Faster screen modes must not be used on this port |
+| DVI-D or DVI-I | Should agree with the socket: DVI-D |
 | Plug-detect signal | The number that tells a driver when a monitor is connected |
 | Video BIOS made for PCI | The Radeon's PCI ID, from a second source |
 
@@ -103,6 +132,8 @@ its own.
 
 ## Sources
 
+- BARCO: [DVI demystified](https://www.avnetwork.com/avnetwork/sony-unviels-two-new-projectors), for the pins around the blade and in the middle
 - HP: [Pavilion p6-2310 specifications](https://support.hp.com/vn-en/document/c03513433)
 - Hardware Canucks: [Llano review, chipset page](https://hardwarecanucks.com/forum/threads/amd-a8-3850-apu-review-llano-hits-the-desktop.44338/), for the converter in the A55 and A75
-- [Linux 6.12 radeon driver](https://github.com/torvalds/linux/tree/v6.12/drivers/gpu/drm/radeon): `atom.c`, `atombios.h`, `ObjectID.h`, `radeon_atombios.c`, `radeon_encoders.c`, and `evergreen.c` for plug detection
+- L-com: [DVI configurations](https://lists.l-com.com/Content/Images/Downloadables/Tips/DMB601MF_Tips.pdf), for the pin rows
+- [Linux 6.12 radeon driver](https://github.com/torvalds/linux/tree/v6.12/drivers/gpu/drm/radeon): `atom.c`, `atombios.h`, `ObjectID.h`, `radeon_atombios.c`, `radeon_connectors.c` for the 165 MHz rule, `radeon_encoders.c`, and `evergreen.c` for plug detection

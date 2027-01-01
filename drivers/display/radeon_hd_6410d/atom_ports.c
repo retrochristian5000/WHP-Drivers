@@ -213,3 +213,10 @@ int whp_atom_is_dvi(const struct whp_atom_port *port)
     return TYPE(port->connector) == TYPE_CONNECTOR &&
            ((kind >= 1 && kind <= 4) || kind == 0x12);
 }
+
+uint32_t whp_atom_dvi_limit_khz(const struct whp_atom_port *port)
+{
+    unsigned kind = KIND(port->connector);
+    if (!whp_atom_is_dvi(port) || whp_atom_is_analog(port)) return 0;
+    return kind == 2 || kind == 4 ? 330000uL : 165000uL;
+}

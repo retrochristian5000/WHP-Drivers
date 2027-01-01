@@ -345,6 +345,14 @@ static int report_video_ports(void)
                whp_atom_output_name(port->output));
         printf("       Converted on the way: %s\n",
                whp_atom_converter_name(port->converter));
+        if (whp_atom_is_dvi(port)) {
+            uint32_t limit = whp_atom_dvi_limit_khz(port);
+            if (limit)
+                printf("       Digital limit: %lu MHz pixel clock\n",
+                       (unsigned long)(limit / 1000UL));
+            else
+                puts("       Analog way, on the 4 pins around the flat blade");
+        }
         if (port->plug)
             printf("       Plug-detect signal: %u\n", (unsigned int)port->plug);
         else

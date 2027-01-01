@@ -56,4 +56,9 @@ const char *whp_atom_output_name(uint16_t output);
 int whp_atom_is_analog(const struct whp_atom_port *port);
 int whp_atom_is_dvi(const struct whp_atom_port *port);
 
+/* Fastest digital pixel clock this DVI variant may carry, in kHz, or 0 if the
+ * way is not digital DVI. Faster modes must not be used, as in Linux's
+ * radeon_dvi_mode_valid(). */
+uint32_t whp_atom_dvi_limit_khz(const struct whp_atom_port *port);
+
 #endif

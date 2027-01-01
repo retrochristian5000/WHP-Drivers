@@ -101,8 +101,9 @@ static void build(uint8_t *bios, const struct fixture_path *paths, unsigned path
     }
 }
 
-/* What we expect of the HP: DVI straight from the Radeon, VGA converted. This
- * is a guess to test with, NOT a reading of the real board. */
+/* What we expect of the HP: DVI straight from the Radeon, VGA converted. The
+ * socket was seen to be DVI-D. The rest is a guess to test with, NOT a reading
+ * of the real board. */
 static const struct fixture_path board_paths[] = {
     {0x0008, 0x3103, 0x211E, 0},            /* DVI-D, digital output 0 link A */
     {0x0001, 0x3105, 0x2121, 0x2122}        /* VGA, output 2, NUTMEG */
