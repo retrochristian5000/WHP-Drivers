@@ -85,7 +85,7 @@ enum ems_result whp_ems_probe(struct ems_info *info)
     return EMS_READY;
 }
 
-void whp_ems_report(FILE *stream)
+int whp_ems_report(FILE *stream)
 {
     struct ems_info e;
     enum ems_result result = whp_ems_probe(&e);
@@ -94,21 +94,21 @@ void whp_ems_report(FILE *stream)
     switch (result) {
     case EMS_NO_VECTOR:
         fputs("no handler, capacity unknown.\n", stream);
-        return;
+        return 0;
     case EMS_BAD_VECTOR:
         fputs("unsafe vector skipped, capacity unknown.\n", stream);
-        return;
+        return 0;
     case EMS_NO_SIGNATURE:
         fputs("no EMMXXXX0 signature, capacity unknown.\n", stream);
-        return;
+        return 0;
     case EMS_STATUS_ERROR:
     case EMS_VERSION_ERROR:
         fprintf(stream, "%s failed (AH=%02Xh).\n",
                 result == EMS_STATUS_ERROR ? "status" : "version", e.status);
-        return;
+        return 0;
     case EMS_BAD_VERSION:
         fprintf(stream, "unrecognized version %02Xh.\n", e.version);
-        return;
+        return 0;
     case EMS_READY:
         break;
     }
@@ -128,4 +128,5 @@ void whp_ems_report(FILE *stream)
         fprintf(stream, "  EMS free/total: %u/%u pages (16 KiB), %lu/%lu KiB\n",
                 e.free_pages, e.total_pages, 16UL * e.free_pages,
                 16UL * e.total_pages);
+    return 1;
 }

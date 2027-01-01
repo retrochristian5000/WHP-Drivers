@@ -49,7 +49,7 @@ static void check(unsigned int expected_reads, unsigned int expected_calls,
     size_t length;
     assert(f);
     vectors = reads = calls = 0;
-    whp_ems_report(f);
+    assert(whp_ems_report(f) == (expected_calls == 4));
     rewind(f);
     length = fread(text, 1, sizeof(text) - 1, f);
     assert(feof(f) && !ferror(f));

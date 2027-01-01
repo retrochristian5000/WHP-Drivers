@@ -36,6 +36,7 @@ on:
       - tests/dos-*.c
       - tests/dos-a20/**
       - tests/dos-ems/**
+      - tests/dos-memmgr/**
       - tests/dos-dpmi/**
       - tests/dos_linked.py
       - tests/dos-video/**
@@ -170,6 +171,9 @@ jobs:
 
       - name: Verify the linked EMS probe with and without a manager
         run: .build/xms-test-env/bin/python tests/test_dos_ems.py .build/dos-pci
+
+      - name: Verify QEMM/MAX device and compatibility detection
+        run: .build/xms-test-env/bin/python tests/test_dos_memmgr.py .build/dos-pci
 
       - name: Verify DPMI installation query in linked WHPPROBE
         run: .build/xms-test-env/bin/python tests/test_dos_dpmi.py .build/dos-pci

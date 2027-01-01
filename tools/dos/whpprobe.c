@@ -19,6 +19,7 @@
 #include "ata_probe.h"
 #include "xms.h"
 #include "ems.h"
+#include "memmgr.h"
 #include "dpmi.h"
 #include "pci_config_report.h"
 #include "probe_menu.h"
@@ -991,7 +992,12 @@ static int report_memory_resources(int for_menu)
     if (!menu_room(5u, 11u, "XMS and EMS"))
         return -1;
     whp_xms_report(stdout);
-    whp_ems_report(stdout);
+    {
+        unsigned int ems_ready = whp_ems_report(stdout);
+        if (!menu_room(4u, 8u, "Memory manager identity"))
+            return -1;
+        whp_memmgr_report(stdout, ems_ready);
+    }
     if (!menu_room(5u, 10u, "DPMI host"))
         return -1;
     whp_dpmi_report(stdout);
@@ -1684,7 +1690,7 @@ int main(int argc, char **argv)
     }
     if (argc == 2 && (strcmp(argv[1], "/EMS") == 0 ||
                       strcmp(argv[1], "--ems") == 0)) {
-        whp_ems_report(stdout);
+        whp_memmgr_report(stdout, whp_ems_report(stdout));
         return 0;
     }
     if (argc == 2 && (strcmp(argv[1], "/XMS") == 0 ||
@@ -1727,7 +1733,7 @@ int main(int argc, char **argv)
         puts("/A20 = BIOS gate state and control methods only (also in /M).");
         puts("/XMS = XMS manager, HMA, A20 and free blocks (also in /M).");
         puts("/DPMI = real-mode protected-mode host query; no switch (also /M).");
-        puts("/EMS = check INT 67h, then query EMS if present (also in /M).");
+        puts("/EMS = EMS and memory manager identity evidence (also in /M).");
         puts("/S = explicit COM1-4 BIOS status; may consume UART flags.");
         puts("/C = read-only legacy ACPI firmware scan.");
         puts("/D = video ports (DVI, VGA) in the video BIOS; reads memory only.");

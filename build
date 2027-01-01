@@ -1254,7 +1254,7 @@ dos_probe_build() {
         "$watcom_bin_dir/wcc" -zq -wx -bt=dos -ms \
             "-fo=$out_dir/a20.obj" "$root/tools/dos/a20.c" ||
             die "DOS A20 BIOS query compilation failed"
-        for source in xms xms_dos e820 e820_dos ata_probe ata_probe_dos ems dpmi dpmi_dos config_sys vcache stacks buffers lastdrive himem menu_dos; do
+        for source in xms xms_dos e820 e820_dos ata_probe ata_probe_dos ems memmgr dpmi dpmi_dos config_sys vcache stacks buffers lastdrive himem menu_dos; do
             "$watcom_bin_dir/wcc" -zq -wx -bt=dos -ms \
                 "-fo=$out_dir/$source.obj" "$root/tools/dos/$source.c" ||
                 die "DOS memory probe compilation failed: $source.c"
@@ -1315,7 +1315,7 @@ dos_probe_build() {
             file "$out_dir/xms.obj" file "$out_dir/xms_dos.obj" \
             file "$out_dir/e820.obj" file "$out_dir/e820_dos.obj" \
             file "$out_dir/ata_probe.obj" file "$out_dir/ata_probe_dos.obj" \
-            file "$out_dir/ems.obj" \
+            file "$out_dir/ems.obj" file "$out_dir/memmgr.obj" \
             file "$out_dir/dpmi.obj" file "$out_dir/dpmi_dos.obj" \
             file "$out_dir/config_sys.obj" \
             file "$out_dir/vcache.obj" \
@@ -1369,6 +1369,11 @@ test_dos_ems() {
         -o "$out_dir/dos-ems-host-test" ||
         die "DOS EMS host compilation failed"
     "$out_dir/dos-ems-host-test" || die "DOS EMS regression failed"
+    cc -std=c11 -Wall -Wextra -Werror \
+        -I"$root/tests/dos-memmgr" -I"$root/tools/dos" \
+        "$root/tools/dos/memmgr.c" "$root/tests/dos-memmgr.c" \
+        -o "$out_dir/dos-memmgr-host-test" || die "DOS manager identity host compile failed"
+    "$out_dir/dos-memmgr-host-test" || die "DOS manager identity regression failed"
 }
 
 test_dos_stacks() {

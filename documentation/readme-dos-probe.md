@@ -687,6 +687,29 @@ the two services can share memory.
 `./build test-dos-ems` checks synthetic reports. DOS CI runs the linked
 16-bit detector with simulated vectors and checks every interrupt.
 
+#### Memory manager identity (QEMM and 386MAX)
+
+The `/EMS` and `/M` reports separately check two named DOS devices
+(`QEMM386$` and `386MAX$$`) by opening them read-only, querying character
+device status (INT 21h AX=4400h) and closing every opened handle. A regular
+file with the same name is not device evidence. An inaccessible name is
+unknown, not proof the provider is absent; both names are ambiguous.
+
+Only after the EMS vector, signature, status and version checks succeed,
+WHPPROBE issues INT 67h AH=3Fh with CX=5145h, DX=4D4Dh. AH=0 and a plausible
+ES:DI are evidence of a shared QEMM/old VCPI compatibility entry point,
+**not** full QPI support or QEMM identity. The pointer is reported but
+never dereferenced or executed. Qualitas's 386MAX also answers this check
+([historical RBIL](https://delorie.com/djgpp/doc/rbinter/id/35/74.html),
+[original MAX source](https://github.com/sudleyplace/386MAX/blob/f743b78dc6732075e93909aeea368187125aefbe/386MAX/QMAX_I67.ASM#L620-L663)).
+No vendor-specific IOCTL data calls, EMS allocations, DMA transfers or
+configuration edits are made. Device open/close callbacks may run, and a
+manager may activate on an EMS query. Names are supporting evidence only.
+
+`./build test-dos-ems` covers false file hits, device and compatibility
+replies, ambiguous identities, errors and unsafe pointers; DOS CI checks
+the linked transport with simulated interrupt handlers.
+
 #### DOS Protected Mode Interface (DPMI)
 
 `WHPPROBE /DPMI` (or `--dpmi`) issues the real-mode/V86 installation
