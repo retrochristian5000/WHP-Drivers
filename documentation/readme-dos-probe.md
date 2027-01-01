@@ -954,3 +954,29 @@ mode, and whether monitor data, power saving and the 32-bit table are offered.
   configurations. Real hardware is not tested yet.
 
 See [the display driver notes](win98se-display.md) for what the results mean.
+
+### HD Audio controller audit
+
+Run `WHPPROBE /HDA` for the PCI BIOS-visible HDA functions only, or use
+menu item 6. The standard /R and /A reports use the same decoder.
+Intel 8086:2668 (ICH6), 8086:27D8 (ICH7) and 8086:293E (ICH9) are
+specific PCI identity hints; other Intel IDs remain generic.
+AMD 1022:780D Azalia and GPU/HDMI HDA functions are separate endpoints.
+AC'97 (04:01) and nonstandard class/interface or header types are not
+accepted as HDA. The report retains the subsystem and revision,
+PCI memory-decode and bus-master bits, assigned BAR0 including its high
+32 bits, and legacy IRQ hints. BAR size and physical mapping are unknown.
+
+`WHPPROBE /HDAFILE HDA.BIN` reads exactly 96 bytes of a previously
+captured HDA controller MMIO register area, starting at offset zero, not
+PCI config space. It reports controller version, stream counts, serial
+outputs, 64-bit DMA capability, reset state, latched STATESTS and supported
+ring sizes. STATESTS can be acknowledged/cleared by software, so zero
+does not establish the absence of a codec. A set bit is not a codec ID.
+The utility never maps an arbitrary physical BAR, changes reset, clears
+status, sends codec verbs or starts DMA. A separate trusted capture is
+required. No HDA driver or physical sound functionality is proven.
+
+References: [Intel HDA 1.0a specification](https://www.intel.com/content/dam/www/public/us/en/documents/product-specifications/high-definition-audio-specification.pdf)
+(sections 3.1.3, 3.3 and 4.3), [ICH7 specification update](https://www.intel.com/Assets/PDF/specupdate/307014.pdf)
+and [QEMU's ICH6/ICH9 controller identities](https://github.com/qemu/qemu/blob/master/hw/audio/intel-hda.c).

@@ -20,7 +20,8 @@ enum whp_hda_pci_result {
     WHP_HDA_PCI_NO_DEVICE,
     WHP_HDA_PCI_NOT_HDA,
     WHP_HDA_PCI_CLASS_CANDIDATE,
-    WHP_HDA_PCI_AMD_FCH_CANDIDATE
+    WHP_HDA_PCI_AMD_FCH_CANDIDATE,
+    WHP_HDA_PCI_INTEL_CANDIDATE
 };
 
 enum whp_hda_bar_kind {
@@ -48,6 +49,11 @@ struct whp_hda_pci {
  */
 enum whp_hda_pci_result whp_hda_decode_pci(
     const uint8_t *config, size_t length, struct whp_hda_pci *out);
+
+/* Family hint, never codec or exact board identity. */
+const char *whp_hda_family(const struct whp_hda_pci *pci);
+
+int whp_hda_is_candidate(const uint8_t *config, size_t length);
 
 enum whp_hda_regs_result {
     WHP_HDA_REGS_BAD_INPUT = 0,

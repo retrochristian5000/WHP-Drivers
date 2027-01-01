@@ -1,5 +1,6 @@
 /* HDA identification tests: synthetic PCI and controller MMIO images. */
 #include "hda_probe.h"
+#include "../tools/dos/hda_report.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -99,6 +100,50 @@ int main(void)
     CHECK(whp_hda_decode_pci(cfg, 64, &p) == WHP_HDA_PCI_AMD_FCH_CANDIDATE);
     CHECK(p.bar_kind == WHP_HDA_BAR_UNASSIGNED);
 
+    {
+        static const uint16_t ids[] = {0x2668u, 0x27d8u, 0x293eu, 0x1234u};
+        static const char *names[] = {"Intel ICH6", "Intel ICH7",
+                                      "Intel ICH9", "Intel (other HDA ID)"};
+        unsigned int i;
+        FILE *out;
+        char report[1024];
+        size_t n;
+        for (i = 0; i < 4u; ++i) {
+            pci_fixture(cfg);
+            put16(cfg, 0, 0x8086u);
+            put16(cfg, 2, ids[i]);
+            CHECK(whp_hda_is_candidate(cfg, 64u));
+            CHECK(whp_hda_decode_pci(cfg, 64u, &p) == WHP_HDA_PCI_INTEL_CANDIDATE);
+            CHECK(strcmp(whp_hda_family(&p), names[i]) == 0);
+            cfg[10] = 1u;
+            CHECK(!whp_hda_is_candidate(cfg, 64u));
+        }
+        pci_fixture(cfg);
+        put16(cfg, 0, 0x8086u);
+        put16(cfg, 2, 0x2668u);
+        put16(cfg, 4, 0u);
+        put32(cfg, 0x10, 0x00100004u);
+        put32(cfg, 0x14, 1u);
+        cfg[0x3c] = 0xffu;
+        out = tmpfile();
+        CHECK(out != NULL && whp_hda_pci_report(out, cfg, 64u));
+        rewind(out);
+        n = fread(report, 1, sizeof(report) - 1, out);
+        report[n] = 0;
+        CHECK(strstr(report, "Intel ICH6") && strstr(report, "MMIO decode off"));
+        CHECK(strstr(report, "0000000100100000h") && strstr(report, "Above 4 GiB"));
+        CHECK(strstr(report, "routing unknown") && strstr(report, "Codec, DMA and playback not tested"));
+        fclose(out);
+        CHECK(!whp_hda_is_candidate(cfg, 63u));
+        cfg[14] = 1u; CHECK(!whp_hda_is_candidate(cfg, 64u));
+        cfg[14] = 0u; cfg[9] = 1u; CHECK(!whp_hda_is_candidate(cfg, 64u));
+        cfg[9] = 0u; put16(cfg, 0, 0xffffu);
+        CHECK(!whp_hda_is_candidate(cfg, 64u));
+        put16(cfg, 0, 0x1002u);
+        CHECK(whp_hda_decode_pci(cfg, 64u, &p) == WHP_HDA_PCI_CLASS_CANDIDATE);
+        CHECK(strcmp(whp_hda_family(&p), "Other HDA controller") == 0);
+    }
+
     regs_fixture(regs);
     memset(&v, 0x5a, sizeof(v));
     CHECK(whp_hda_decode_regs(0, 96, &v) == WHP_HDA_REGS_BAD_INPUT);
@@ -128,6 +173,32 @@ int main(void)
     CHECK(whp_hda_decode_regs(regs, 96, &v) == WHP_HDA_REGS_OK);
     CHECK(v.output_streams == 0u && v.input_streams == 0u);
     CHECK(v.supports_64bit == 0u && v.serial_data_outputs == 1u);
+    {
+        FILE *in, *out;
+        char report[1024];
+        size_t n;
+        unsigned int i;
+        unsigned int sizes[] = {95u, 96u, 97u, 96u};
+        for (i = 0u; i < 4u; ++i) {
+            regs_fixture(regs);
+            if (i == 3u) regs[3] = 0xffu;
+            in = tmpfile(); out = tmpfile();
+            CHECK(in != NULL && out != NULL);
+            CHECK(fwrite(regs, 1, sizes[i] > 96u ? 96u : sizes[i], in) ==
+                  (sizes[i] > 96u ? 96u : sizes[i]));
+            if (sizes[i] > 96u) CHECK(fputc(0, in) != EOF);
+            rewind(in);
+            CHECK(whp_hda_regs_file(in, out) == (i == 1u ? 0 : 1));
+            if (i == 1u) {
+                rewind(out);
+                n = fread(report, 1, sizeof(report)-1, out);
+                report[n] = 0;
+                CHECK(strstr(report, "version 1.0") && strstr(report, "STATESTS=0005h"));
+                CHECK(strstr(report, "not a codec ID") && strstr(report, "64-bit DMA capability: yes"));
+            }
+            fclose(in); fclose(out);
+        }
+    }
     printf("HDA PCI and register probes: %d checks passed\n", checks);
     return 0;
 }

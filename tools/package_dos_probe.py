@@ -37,6 +37,8 @@ def package(exe: Path, output_dir: Path, source_sha: str, watcom_sha: str) -> tu
         "WHPPROBE /HIMEM [file] reviews the HIMEM machine switch.\r\n"
         "WHPPROBE /VCACHE file [Windows release] [RAM MiB] reads SYSTEM.INI.\r\n"
         "WHPPROBE /ATAFILE file decodes captured IDENTIFY information.\r\n"
+        "WHPPROBE /HDA reports PCI HD Audio controllers (no MMIO).\r\n"
+        "WHPPROBE /HDAFILE file decodes exactly 96 captured HDA MMIO bytes.\r\n"
         "WHPPROBE /ATA P0|P1|S0|S1 requires exclusive real-mode PIIX3 access.\r\n"
         "This is a diagnostic utility, not an installable hardware driver.\r\n"
         "CI checks compilation, MZ structure and simulated probe behavior.\r\n"

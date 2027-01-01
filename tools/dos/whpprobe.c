@@ -41,6 +41,7 @@
 #include "identity.h" /* storage mode evidence only */
 #include "pci_snapshot.h" /* Intel PIIX3 evidence, not ATA port I/O */
 #include "pci_hci.h" /* USB HCI evidence only */
+#include "hda_report.h"
 #include "../probe/probe_scope.h"
 
 /* Zero until an interactive text screen is opened. */
@@ -1101,7 +1102,7 @@ static int report_memory_resources(int for_menu)
     return errors ? 1 : 0;
 }
 
-static int run_report(int show_all_pci)
+static int run_report(int show_all_pci, int hda_only)
 {
     struct whp_pci95_bios_reader reader;
     enum whp_pci95_bios_result result;
@@ -1112,17 +1113,21 @@ static int run_report(int show_all_pci)
     int wanted_bridge, wanted_nic, wanted_hda, wanted_storage, wanted_usb, wanted_isa_bridge, wanted_serial, wanted_piix3;
     unsigned int conventional_kb;
 
-    report_dos_version();
-    probe_legacy_bios(0);
-    conventional_kb = bios_conventional_memory_kb();
+    if (!hda_only) {
+        report_dos_version();
+        probe_legacy_bios(0);
+    }
+    conventional_kb = hda_only ? 0u : bios_conventional_memory_kb();
     if (conventional_kb)
         printf("WHPPROBE: BIOS conventional-memory boundary=%u KiB (not free RAM)\n",
                conventional_kb);
-    else
+    else if (!hda_only)
         puts("WHPPROBE: BIOS conventional-memory boundary unavailable.");
     if (!pci_bios_installed(&last_bus, &version)) {
         puts("WHPPROBE: no usable INT 1Ah PCI BIOS (B101h).");
-        puts("Legacy BIOS inventory above is available; no PCI reads attempted.");
+        if (!hda_only)
+            puts("Legacy BIOS inventory above is available.");
+        puts("No PCI reads attempted.");
         puts("Missing PCI BIOS does not prove PCIe or ISA hardware is absent.");
         return 2;
     }
@@ -1170,9 +1175,16 @@ static int run_report(int show_all_pci)
                 /* HDA is PCI class 04:03 / PI=00; this identifies only
                  * a controller candidate, never a codec or DMA interface.
                  */
-                wanted_hda = cls == 0x04u && subclass == 0x03u &&
-                             config_bytes[9] == 0u &&
-                             (config_bytes[0x0eu] & 0x7fu) == 0u;
+                wanted_hda = whp_hda_is_candidate(config_bytes, 64u);
+                if (hda_only) {
+                    if (wanted_hda) {
+                        printf("%u:%02u.%u HDA %04X:%04X\n",
+                               bus, dev, fn, id_vendor, id_device);
+                        whp_hda_pci_report(stdout, config_bytes, 64u);
+                        ++found_hda;
+                    }
+                    continue;
+                }
                 /* PCI mass-storage: IDE, RAID or SATA controller class.
                  * This does not prove that any RAID volume exists.
                  */
@@ -1331,22 +1343,21 @@ static int run_report(int show_all_pci)
                         puts("    Link training, physical wiring and driver binding NOT verified.");
                     }
                 }
+                if (wanted_hda &&
+                    (!whp_hda_is_candidate(config_bytes, snapshot_size) ||
+                     id_vendor != (unsigned int)(config_bytes[0] |
+                                 ((unsigned int)config_bytes[1] << 8)) ||
+                     id_device != (unsigned int)(config_bytes[2] |
+                                 ((unsigned int)config_bytes[3] << 8)))) {
+                    puts("    HDA PCI identity changed during read; skipped.");
+                    ++read_errors;
+                    continue;
+                }
                 if (wanted_hda) {
-                    unsigned int subsystem_vendor =
-                        (unsigned int)(config_bytes[0x2cu] |
-                        ((unsigned int)config_bytes[0x2du] << 8));
-                    unsigned int subsystem_device =
-                        (unsigned int)(config_bytes[0x2eu] |
-                        ((unsigned int)config_bytes[0x2fu] << 8));
                     ++found_hda;
                     printf("%u:%02u.%u HDA controller candidate %04X:%04X\n",
                            bus, dev, fn, id_vendor, id_device);
-                    printf("    PCI-rev=%02Xh subsystem=%04X:%04X%s\n",
-                           (unsigned int)config_bytes[8],
-                           subsystem_vendor, subsystem_device,
-                           id_vendor == 0x1022u && id_device == 0x780du ?
-                           " (AMD FCH Azalia family candidate)" : "");
-                    puts("    Codec identity, HDA MMIO and sound playback NOT tested.");
+                    whp_hda_pci_report(stdout, config_bytes, snapshot_size);
                 }
                 if (wanted_nic &&
                     whp_rtl8111e_decode_pci_snapshot(config_bytes,
@@ -1372,6 +1383,12 @@ static int run_report(int show_all_pci)
                 print_pci_registers(config_bytes, snapshot_size);
             }
         }
+    }
+    if (hda_only) {
+        printf("WHPPROBE: %u HDA candidate(s), %u read error(s).\n",
+               found_hda, read_errors);
+        puts("Only PCI BIOS-visible functions checked; codec state unknown.");
+        return read_errors ? 1 : 0;
     }
     printf("WHPPROBE: PCI %u bridge(s), %u ISA/LPC bridge candidate(s), %u RTL8168/8111 candidate(s), %u HDA candidate(s), %u storage controller(s), %u USB HCI(s), %u read error(s).\n",
            found_bridges, found_isa_bridges, found_nics, found_hda, found_storage, found_usb, read_errors);
@@ -1467,7 +1484,10 @@ static int menu_device(const struct whp_pci95_bios_reader *reader,
     printf("Class %02X:%02X:%02X    Header %02Xh\n",
            (unsigned int)config_bytes[11], (unsigned int)config_bytes[10],
            (unsigned int)config_bytes[9], (unsigned int)config_bytes[14]);
-    puts("A PCI identity does not establish a working driver.");
+    if (whp_hda_is_candidate(config_bytes, 64u))
+        whp_hda_pci_report(stdout, config_bytes, 64u);
+    else
+        puts("A PCI identity does not establish a working driver.");
     puts("\n[R] Regs  [Enter/N] Next  [Esc/Q] Menu");
     for (;;) {
         key = menu_read_key();
@@ -1706,12 +1726,28 @@ int main(int argc, char **argv)
     if (argc == 2 && (strcmp(argv[1], "/M") == 0 ||
                       strcmp(argv[1], "--memory") == 0))
         return report_memory_resources(0);
+    if (argc == 2 && (strcmp(argv[1], "/HDA") == 0 ||
+                      strcmp(argv[1], "--hda") == 0))
+        return run_report(0, 1);
+    if (argc == 3 && (strcmp(argv[1], "/HDAFILE") == 0 ||
+                      strcmp(argv[1], "--hdafile") == 0)) {
+        FILE *input = fopen(argv[2], "rb");
+        int rc;
+        if (!input || isatty(fileno(input))) {
+            if (input) fclose(input);
+            puts("Cannot read captured HDA register file.");
+            return 1;
+        }
+        rc = whp_hda_regs_file(input, stdout);
+        fclose(input);
+        return rc;
+    }
     if (argc == 2 && (strcmp(argv[1], "/R") == 0 ||
                       strcmp(argv[1], "--report") == 0))
-        return run_report(0);
+        return run_report(0, 0);
     if (argc == 2 && (strcmp(argv[1], "/A") == 0 ||
                       strcmp(argv[1], "--all-pci") == 0))
-        return run_report(1);
+        return run_report(1, 0);
     if (argc == 2 && (strcmp(argv[1], "/S") == 0 ||
                       strcmp(argv[1], "--serial") == 0)) {
         probe_legacy_bios(1);
@@ -1730,6 +1766,8 @@ int main(int argc, char **argv)
         puts("/R = standard report; /A = all PCI; /M = memory survey.");
         puts("/ATA P0|P1|S0|S1 = explicit PIIX3 IDENTIFY (real mode only).");
         puts("/ATAFILE file = decode captured 512-byte IDENTIFY data.");
+        puts("/HDA = PCI HD Audio controller inventory (no MMIO).");
+        puts("/HDAFILE file = decode captured 96-byte HDA MMIO data.");
         puts("/A20 = BIOS gate state and control methods only (also in /M).");
         puts("/XMS = XMS manager, HMA, A20 and free blocks (also in /M).");
         puts("/DPMI = real-mode protected-mode host query; no switch (also /M).");
@@ -1746,6 +1784,6 @@ int main(int argc, char **argv)
     }
     /* Preserve WHPPROBE > PCI.TXT without screen clearing or key input. */
     if (!whp_menu_console())
-        return run_report(0);
+        return run_report(0, 0);
     return menu_main();
 }

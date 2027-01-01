@@ -208,7 +208,7 @@ test_hda_probe() {
     mkdir -p "$out_dir"
     hda_dir="$root/drivers/audio/hda"
     cc -std=c11 -Wall -Wextra -Werror -I"$hda_dir" \
-        "$hda_dir/hda_probe.c" "$root/tests/hda-probe.c" \
+        "$hda_dir/hda_probe.c" "$root/tools/dos/hda_report.c" "$root/tests/hda-probe.c" \
         -o "$out_dir/hda-probe-host-test" ||
         die "HDA host probe compilation failed"
     "$out_dir/hda-probe-host-test" ||
@@ -1232,6 +1232,14 @@ dos_probe_build() {
             "$root/drivers/storage/piix3_ide/pci_snapshot.c" ||
             die "DOS PIIX3 IDE snapshot compilation failed"
         "$watcom_bin_dir/wcc" -zq -wx -bt=dos -ms \
+            "-fo=$out_dir/hda_probe.obj" \
+            "$root/drivers/audio/hda/hda_probe.c" ||
+            die "DOS HDA decoder compilation failed"
+        "$watcom_bin_dir/wcc" -zq -wx -bt=dos -ms \
+            "-fo=$out_dir/hda_report.obj" \
+            "$root/tools/dos/hda_report.c" ||
+            die "DOS HDA report compilation failed"
+        "$watcom_bin_dir/wcc" -zq -wx -bt=dos -ms \
             "-i=$root/drivers/usb" \
             "-fo=$out_dir/usb_pci_hci.obj" \
             "$root/drivers/usb/pci_hci.c" ||
@@ -1300,6 +1308,7 @@ dos_probe_build() {
             file "$out_dir/sata_identity.obj" \
             file "$out_dir/piix3_ide_snapshot.obj" \
             file "$out_dir/usb_pci_hci.obj" \
+            file "$out_dir/hda_probe.obj" file "$out_dir/hda_report.obj" \
             file "$out_dir/dos_version.obj" \
             file "$out_dir/legacy_bios.obj" \
             file "$out_dir/whpprobe.obj" \
@@ -1473,6 +1482,7 @@ test_probe_menu() {
     cc -std=c11 -Wall -Wextra -Werror \
         -I"$root/tools/dos" \
         "$root/tools/dos/probe_menu.c" \
+        "$root/drivers/audio/hda/hda_probe.c" \
         "$root/tests/probe-menu.c" \
         -o "$out_dir/probe-menu-host-test" ||
         die "DOS menu host compilation failed"

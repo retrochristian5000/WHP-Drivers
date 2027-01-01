@@ -33,6 +33,8 @@ on:
       - drivers/storage/fch_sata/**
       - drivers/storage/piix3_ide/**
       - drivers/usb/**
+      - drivers/audio/hda/**
+      - tests/hda-probe.c
       - tests/dos-*.c
       - tests/dos-a20/**
       - tests/dos-ems/**
@@ -174,6 +176,9 @@ jobs:
 
       - name: Verify QEMM/MAX device and compatibility detection
         run: .build/xms-test-env/bin/python tests/test_dos_memmgr.py .build/dos-pci
+
+      - name: Verify linked HDA classifier without BIOS or port interactions
+        run: .build/xms-test-env/bin/python tests/test_dos_hda.py .build/dos-pci
 
       - name: Verify DPMI installation query in linked WHPPROBE
         run: .build/xms-test-env/bin/python tests/test_dos_dpmi.py .build/dos-pci

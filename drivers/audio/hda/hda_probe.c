@@ -50,7 +50,34 @@ enum whp_hda_pci_result whp_hda_decode_pci(
     if (s.vendor == WHP_HDA_AMD_VENDOR &&
         s.device == WHP_HDA_FCH_AZALIA_ID)
         return WHP_HDA_PCI_AMD_FCH_CANDIDATE;
+    if (s.vendor == 0x8086u)
+        return WHP_HDA_PCI_INTEL_CANDIDATE;
     return WHP_HDA_PCI_CLASS_CANDIDATE;
+}
+
+int whp_hda_is_candidate(const uint8_t *config, size_t length)
+{
+    struct whp_hda_pci pci;
+    enum whp_hda_pci_result result = whp_hda_decode_pci(config, length, &pci);
+    return result == WHP_HDA_PCI_CLASS_CANDIDATE ||
+           result == WHP_HDA_PCI_AMD_FCH_CANDIDATE ||
+           result == WHP_HDA_PCI_INTEL_CANDIDATE;
+}
+
+const char *whp_hda_family(const struct whp_hda_pci *pci)
+{
+    if (pci->vendor == 0x8086u) {
+        switch (pci->device) {
+        case 0x2668u: return "Intel ICH6";
+        case 0x27d8u: return "Intel ICH7";
+        case 0x293eu: return "Intel ICH9";
+        default: return "Intel (other HDA ID)";
+        }
+    }
+    if (pci->vendor == WHP_HDA_AMD_VENDOR &&
+        pci->device == WHP_HDA_FCH_AZALIA_ID)
+        return "AMD FCH Azalia";
+    return "Other HDA controller";
 }
 
 enum whp_hda_regs_result whp_hda_decode_regs(

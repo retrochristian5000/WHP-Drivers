@@ -1,5 +1,6 @@
 /* Pure menu logic: no DOS calls, hardware reads, or mutable global state. */
 #include "probe_menu.h"
+#include "../../drivers/audio/hda/hda_probe.h"
 
 int whp_probe_menu_back(int key)
 {
@@ -60,8 +61,7 @@ int whp_probe_menu_matches(unsigned int section, const uint8_t *cfg, size_t len)
                       (sub == 1u && header_type == 0u));
     case 4u: return cls == 3u;
     case 5u: return cls == 2u;
-    case 6u: return cls == 4u && sub == 3u &&
-                     pi == 0u && header_type == 0u;
+    case 6u: return whp_hda_is_candidate(cfg, len);
     case 7u: return cls == 1u;
     case 8u: return cls == 12u && sub == 3u &&
                      pi != 0xfeu && header_type == 0u;
