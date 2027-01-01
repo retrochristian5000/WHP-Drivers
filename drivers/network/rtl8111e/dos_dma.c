@@ -52,17 +52,16 @@ static int layout_plan(struct whp_dos_nic_layout *out, uint32_t bus,
     return 1;
 }
 
-enum whp_dos_nic_dma_result whp_dos_nic_dma_claim_vds(
+static enum whp_dos_nic_dma_result claim_vds(
     struct whp_dos_nic_dma *d, const struct whp_dos_nic_block *b,
-    whp_dos_vds_call call, void *context, int provider_verified,
-    int pci_dma_identity_verified)
+    whp_dos_vds_call call, void *context, int mapping_verified, uint16_t flags)
 {
     int rc;
     if (!d || !block_valid(b) || !call)
         return WHP_DOS_DMA_BAD_ARGUMENT;
     if (d->state != WHP_DOS_DMA_EMPTY)
         return WHP_DOS_DMA_BUSY;
-    if (provider_verified != 1 || pci_dma_identity_verified != 1)
+    if (mapping_verified != 1)
         return WHP_DOS_DMA_NO_MAPPING;
     memset(d->dds, 0, sizeof(d->dds));
     put32(d->dds, b->length);
@@ -70,7 +69,7 @@ enum whp_dos_nic_dma_result whp_dos_nic_dma_claim_vds(
     put16(d->dds + 8, b->segment);
     d->call = call;
     d->context = context;
-    rc = call(context, WHP_DOS_VDS_LOCK, WHP_DOS_VDS_NO_BUFFER_REMAP, d->dds);
+    rc = call(context, WHP_DOS_VDS_LOCK, flags, d->dds);
     if (rc == 1) {
         memset(d, 0, sizeof(*d)); /* CF set: no region locked. */
         return WHP_DOS_DMA_NO_MAPPING;
@@ -95,6 +94,35 @@ enum whp_dos_nic_dma_result whp_dos_nic_dma_claim_vds(
         return WHP_DOS_DMA_BAD_MAPPING;
     d->state = WHP_DOS_DMA_VDS_READY;
     return WHP_DOS_DMA_OK;
+}
+
+enum whp_dos_nic_dma_result whp_dos_nic_dma_claim_vds(
+    struct whp_dos_nic_dma *d, const struct whp_dos_nic_block *b,
+    whp_dos_vds_call call, void *context, int provider_verified,
+    int pci_dma_identity_verified)
+{
+    return claim_vds(d, b, call, context,
+                     provider_verified == 1 && pci_dma_identity_verified == 1,
+                     WHP_DOS_VDS_NO_BUFFER_REMAP);
+}
+
+enum whp_dos_nic_dma_result whp_dos_nic_dma_claim_386max(
+    struct whp_dos_nic_dma *d, const struct whp_dos_nic_block *b,
+    whp_dos_vds_call call, void *context,
+    const struct whp_dos_max_vds_evidence *e)
+{
+    /* This route is only for the documented Qualitas VDS extension.
+     * No probing reserved flags on other providers; no fake INT 13h calls.
+     * 386MAX's V86 lock does not pin VMM pages, so the caller must prove
+     * the resident mapping remains stable for the life of the NIC.
+     */
+    int verified = e && e->version == WHP_DOS_MAX_VDS_VERSION &&
+        e->product == WHP_DOS_MAX_VDS_PRODUCT &&
+        e->live_386max_provider_verified == 1 &&
+        e->resident_after_manager == 1 && e->stable_v86_mapping == 1 &&
+        e->nic_bus_translation_verified == 1;
+    return claim_vds(d, b, call, context, verified,
+                     WHP_DOS_VDS_NO_BUFFER_REMAP | WHP_DOS_MAX_VDS_BUS_PHYSICAL);
 }
 
 enum whp_dos_nic_dma_result whp_dos_nic_dma_claim_direct(

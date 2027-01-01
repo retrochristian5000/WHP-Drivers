@@ -9,7 +9,8 @@ struct fixture {
     unsigned calls, locks, unlocks, bad_request;
     int lock_rc, unlock_rc;
     uint32_t bus, returned_length;
-    uint16_t buffer_id;
+    uint16_t buffer_id, expected_flags;
+    int emulate_386max;
     uint8_t saved[16];
 };
 static uint32_t le32(const uint8_t *b)
@@ -28,14 +29,17 @@ static int vds(void *context, uint16_t ax, uint16_t dx, uint8_t dds[16])
     ++f->calls;
     if (ax == 0x8103u) {
         ++f->locks;
-        if (dx != 0x000cu || le32(dds) != WHP_DOS_NIC_ARENA_BYTES ||
+        if (dx != f->expected_flags || le32(dds) != WHP_DOS_NIC_ARENA_BYTES ||
             le32(dds + 4) != 0x123u || dds[8] != 0x00u ||
             dds[9] != 0x20u || le32(dds + 10) || dds[14] || dds[15])
             ++f->bad_request;
         put32(dds, f->returned_length);
         dds[10] = (uint8_t)f->buffer_id;
         dds[11] = (uint8_t)(f->buffer_id >> 8);
-        put32(dds + 12, f->bus);
+        /* 386MAX 8.03 selects CPU vs bus translation on the private flag.
+         * This is an independent behavioral fixture, not the MAX code. */
+        put32(dds + 12, f->emulate_386max && !(dx & 0x100u) ?
+                        0x20123UL : f->bus);
         memcpy(f->saved, dds, 16u);
         return f->lock_rc;
     }
@@ -52,6 +56,7 @@ int main(void)
                                   0xa0000UL, 1};
     struct fixture f = {0};
     unsigned int checks = 0, i;
+    f.expected_flags = 0x000cu;
     f.returned_length = b.length;
     f.bus = 0x80000123UL;
     CHECK(whp_dos_nic_dma_claim_vds(&d, &b, vds, &f, 0, 1) == WHP_DOS_DMA_NO_MAPPING);
@@ -130,6 +135,49 @@ int main(void)
     CHECK(whp_dos_nic_dma_release(&d, 1) == WHP_DOS_DMA_UNCERTAIN);
     CHECK(whp_dos_nic_dma_release(&d, 1) == WHP_DOS_DMA_UNCERTAIN);
     CHECK(!f.bad_request);
+
+    /* Independent 386MAX 8.03 source-derived VDS behavior. */
+    {
+        struct whp_dos_max_vds_evidence e = {0x0101u, 0x4560u, 1, 1, 1, 1};
+        unsigned int before;
+        memset(&d, 0, sizeof(d));
+        memset(&f, 0, sizeof(f));
+        f.returned_length = b.length;
+        f.bus = 0x90000123UL;
+        f.emulate_386max = 1;
+        f.expected_flags = 0x000cu;
+        /* Generic VDS is unsafe if we don't prove CPU-to-bus identity. */
+        CHECK(whp_dos_nic_dma_claim_vds(&d, &b, vds, &f, 1, 0) == WHP_DOS_DMA_NO_MAPPING);
+        CHECK(f.calls == 0u);
+        f.expected_flags = 0x010cu;
+        CHECK(whp_dos_nic_dma_claim_386max(&d, &b, vds, &f, &e) == WHP_DOS_DMA_OK);
+        CHECK(d.layout.bus_base == f.bus && d.layout.bus_base != 0x20123UL);
+        CHECK(d.layout.tx_ring == 0xddu && !f.bad_request);
+        CHECK(whp_dos_nic_dma_release(&d, 1) == WHP_DOS_DMA_OK);
+        CHECK(f.locks == 1u && f.unlocks == 1u && !f.bad_request);
+        before = f.calls;
+        e.version = 0x0100u;
+        CHECK(whp_dos_nic_dma_claim_386max(&d, &b, vds, &f, &e) == WHP_DOS_DMA_NO_MAPPING);
+        e.version = 0x0101u; e.product = 0;
+        CHECK(whp_dos_nic_dma_claim_386max(&d, &b, vds, &f, &e) == WHP_DOS_DMA_NO_MAPPING);
+        e.product = 0x4560u; e.live_386max_provider_verified = 0;
+        CHECK(whp_dos_nic_dma_claim_386max(&d, &b, vds, &f, &e) == WHP_DOS_DMA_NO_MAPPING);
+        e.live_386max_provider_verified = 1; e.resident_after_manager = 0;
+        CHECK(whp_dos_nic_dma_claim_386max(&d, &b, vds, &f, &e) == WHP_DOS_DMA_NO_MAPPING);
+        e.resident_after_manager = 1; e.stable_v86_mapping = 0;
+        CHECK(whp_dos_nic_dma_claim_386max(&d, &b, vds, &f, &e) == WHP_DOS_DMA_NO_MAPPING);
+        e.stable_v86_mapping = 1; e.nic_bus_translation_verified = 0;
+        CHECK(whp_dos_nic_dma_claim_386max(&d, &b, vds, &f, &e) == WHP_DOS_DMA_NO_MAPPING);
+        CHECK(whp_dos_nic_dma_claim_386max(&d, &b, vds, &f, 0) == WHP_DOS_DMA_NO_MAPPING);
+        CHECK(f.calls == before && d.state == WHP_DOS_DMA_EMPTY);
+        e.nic_bus_translation_verified = 1;
+        /* Lack of a contiguous mapping: no MAX buffer and no fallback. */
+        f.lock_rc = 1;
+        f.returned_length = 4096u;
+        CHECK(whp_dos_nic_dma_claim_386max(&d, &b, vds, &f, &e) == WHP_DOS_DMA_NO_MAPPING);
+        CHECK(d.state == WHP_DOS_DMA_EMPTY && f.calls == before + 1u);
+        CHECK(!f.bad_request);
+    }
     printf("RTL8111E DOS DMA: %u checks passed\n", checks);
     return 0;
 }

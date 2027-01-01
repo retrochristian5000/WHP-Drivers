@@ -15,6 +15,10 @@
 #define WHP_DOS_VDS_LOCK 0x8103u
 #define WHP_DOS_VDS_UNLOCK 0x8104u
 #define WHP_DOS_VDS_NO_BUFFER_REMAP 0x000cu
+/* Qualitas VDS 1.1 private extension; never pass to generic VDS. */
+#define WHP_DOS_MAX_VDS_BUS_PHYSICAL 0x0100u
+#define WHP_DOS_MAX_VDS_VERSION 0x0101u
+#define WHP_DOS_MAX_VDS_PRODUCT 0x4560u
 
 enum whp_dos_nic_dma_state {
     WHP_DOS_DMA_EMPTY = 0,
@@ -75,6 +79,25 @@ enum whp_dos_nic_dma_result whp_dos_nic_dma_claim_vds(
     struct whp_dos_nic_dma *dma, const struct whp_dos_nic_block *block,
     whp_dos_vds_call call, void *context, int provider_verified,
     int pci_dma_identity_verified);
+
+/* Qualitas 386MAX 8.03 returns a CPU-physical address for ordinary VDS
+ * calls outside INT 13h. The 1.1 extension instead requests bus-physical
+ * translation. A VDS version or product number by itself is NOT proof
+ * of provider identity. All evidence must refer to the live INT 4Bh
+ * owner and the same resident block and NIC.
+ */
+struct whp_dos_max_vds_evidence {
+    uint16_t version, product;
+    int live_386max_provider_verified;
+    int resident_after_manager;
+    int stable_v86_mapping;
+    int nic_bus_translation_verified;
+};
+
+enum whp_dos_nic_dma_result whp_dos_nic_dma_claim_386max(
+    struct whp_dos_nic_dma *dma, const struct whp_dos_nic_block *block,
+    whp_dos_vds_call call, void *context,
+    const struct whp_dos_max_vds_evidence *evidence);
 
 /* Only use for a separately verified bare real-mode physical identity
  * mapping, including PCI DMA translation, with no paging/remapping.

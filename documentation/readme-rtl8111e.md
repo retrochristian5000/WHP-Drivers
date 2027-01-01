@@ -432,3 +432,63 @@ in the WHPPROBE release. Real DMA ownership, bus/IRQ resources, exact
 Realtek XID/PHY firmware, reset/configuration sequencing, synchronization,
 NDIS2/packet-driver binding and physical validation remain required
 before a loadable network driver can be released.
+
+### Qualitas 386MAX 8.03: bus versus CPU physical translation
+
+A specific incompatibility is documented by the archived 386MAX source:
+its VDS service ordinarily returns the **CPU** physical mapping outside
+an INT 13h call. Disk BIOS calls can take a different translation path;
+an Ethernet driver is not a disk BIOS caller. When a previous VDS
+translation table is present, these addresses can differ. Sending an
+ordinary otherwise-successful 8103h result directly to the RTL8111E
+could consequently DMA into the wrong memory. This is a source-derived
+risk, not a reproduced physical NIC crash.
+
+The Qualitas provider reports VDS 1.1 (`AX=0101h`) and product
+`BX=4560h`. It accepts a private bit 8 in the **lock** flags to request
+the bus-physical mapping; standard VDS 1.0 reserves this bit. The
+new `whp_dos_nic_dma_claim_386max` route selects `DX=010Ch`
+(no bounce buffer, no automatic remap, explicit MAX bus address),
+whereas the generic route remains `DX=000Ch`. The unlock call always
+uses `DX=0000h`. Never probe the private bit on unidentified providers
+or fake INT 13h activity to force the disk path. A 386MAX device name,
+the shared QEMM compatibility response, or an advertised VDS revision
+alone does not establish the live INT 4Bh provider.
+
+The MAX-specific path additionally requires evidence of a stable
+resident V86 allocation after MAX initialization and a verified bus
+translation for this NIC. In the original implementation the
+V86 branch skips the VMM page-lock routine; a successful VDS query is
+not enough to guarantee a long-lived, unmovable allocation. A manager
+reconfiguration, unload, Windows protected-mode transition, or
+provider-chain change while the device is active is not allowed by this
+policy. Stop DMA and drain IRQ callbacks before releasing the old
+mapping and rediscover the environment.
+
+| Scenario | Required behavior |
+| --- | --- |
+| Bare DOS with proven identity mapping | Standard direct route; no VDS needed |
+| 386MAX 8.03, exact live provider and VDS 1.1, stable low DOS block | Explicit bus-physical request |
+| 386MAX detected but VDS unavailable or another provider owns INT 4Bh | Do not issue MAX extension or assume identity |
+| Noncontiguous MAX pages, VDS refusal or shortened result | Do not initialize NIC or borrow the shared bounce buffer |
+| Driver installed before MAX, remapped conventional memory, EMS frame/UMB, or uncertain ownership | Reject this candidate arena until stable mapping verified |
+| 386MAX NODMA, NOEMS/NOFRAME, altered DMA buffer size | Do not infer PCI bus identity or VDS readiness from profile options; inspect actual services |
+| Windows DOS box / VCPI/DPMI transition | Separate environment and ownership validation required |
+
+Qualitas's disk-controller documentation describes VDS or double
+buffering for bus masters; its NOSCSI and BUSMASTER bypass instructions
+are troubleshooting exceptions, not NIC fixes. Do not disable the
+memory manager's DMA protection or use standard ISA DMA channel
+translation calls for a PCI NIC. The model tests the MAX-specific
+flag/no-fallback logic, provider identity and mapping evidence,
+translated bus address, and unchanged unlock flags. No 386MAX
+binary has been executed or physical real-world compatibility verified.
+
+Source witnesses (archived Qualitas 8.03, source commit
+`f743b78dc6732075e93909aeea368187125aefbe`; independent implementation):
+- [VDS version and product](https://github.com/sudleyplace/386MAX/blob/f743b78dc6732075e93909aeea368187125aefbe/386MAX/QMAX_I4B.ASM#L582-L622)
+- [Private bus-physical flag](https://github.com/sudleyplace/386MAX/blob/f743b78dc6732075e93909aeea368187125aefbe/INC/VDS.INC#L84-L91)
+- [CPU/bus address selection](https://github.com/sudleyplace/386MAX/blob/f743b78dc6732075e93909aeea368187125aefbe/386MAX/QMAX_I4B.ASM#L2672-L2718)
+- [Previous VDS table translation](https://github.com/sudleyplace/386MAX/blob/f743b78dc6732075e93909aeea368187125aefbe/386MAX/QMAX_I4B.ASM#L742-L759)
+- [V86 versus protected-mode memory locking](https://github.com/sudleyplace/386MAX/blob/f743b78dc6732075e93909aeea368187125aefbe/386MAX/QMAX_I4B.ASM#L2719-L2783)
+- [Qualitas busmaster compatibility guidance](https://github.com/sudleyplace/386MAX/blob/f743b78dc6732075e93909aeea368187125aefbe/LIB/README#L202-L241)
