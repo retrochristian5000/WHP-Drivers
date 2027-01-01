@@ -4,9 +4,14 @@
 #include <stdio.h>
 #include "dos_version.h"
 
-enum whp_config_key { WHP_CONFIG_STACKS, WHP_CONFIG_BUFFERS };
+enum whp_config_key {
+    WHP_CONFIG_STACKS, WHP_CONFIG_BUFFERS, WHP_CONFIG_LASTDRIVE
+};
+
+const char *whp_config_name(enum whp_config_key key);
 
 struct whp_config_entry {
+    /* LASTDRIVE stores the inclusive letter count (A=1 through Z=26). */
     unsigned int count, second, has_second, high;
     unsigned int found, ambiguous, malformed;
 };

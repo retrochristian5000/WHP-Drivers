@@ -32,10 +32,20 @@ static int separator(char ch)
     return !ch || ch == '=' || ch == ' ' || ch == '\t' || ch == '?';
 }
 
+const char *whp_config_name(enum whp_config_key key)
+{
+    switch (key) {
+    case WHP_CONFIG_STACKS: return "STACKS";
+    case WHP_CONFIG_BUFFERS: return "BUFFERS";
+    case WHP_CONFIG_LASTDRIVE: return "LASTDRIVE";
+    }
+    return "";
+}
+
 static void inspect_line(char *line, unsigned long number, enum whp_config_key key,
                          struct whp_config_entry *entry, FILE *out)
 {
-    const char *name = key == WHP_CONFIG_STACKS ? "STACKS" : "BUFFERS";
+    const char *name = whp_config_name(key);
     size_t len = strlen(name);
     const char *p;
     char *c;
@@ -77,6 +87,22 @@ static void inspect_line(char *line, unsigned long number, enum whp_config_key k
     if (entry->found > 8u)
         return;
     fprintf(out, "  Line %lu: %s%s", number, name, high ? "HIGH" : "");
+    if (key == WHP_CONFIG_LASTDRIVE) {
+        p = skip_space(p);
+        if (*p >= 'A' && *p <= 'Z') {
+            int letter = *p++;
+            p = skip_space(p);
+            if (!*p || *p == ';') {
+                entry->count = (unsigned int)(letter - 'A' + 1);
+                entry->high = high;
+                fprintf(out, "=%c\n", letter);
+                return;
+            }
+        }
+        entry->malformed = 1;
+        fputs(" has an unreadable drive letter.\n", out);
+        return;
+    }
     if (!decimal(&p, &count))
         goto malformed;
     has_second = *p == ',';

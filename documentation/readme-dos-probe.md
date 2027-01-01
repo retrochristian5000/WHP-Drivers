@@ -453,8 +453,32 @@ and incomplete reads affect the entire file and suppress both recommendations.
 See [MS-DOS BUFFERS syntax](https://dos-help.soulsphere.org/help.hlp/Buffers.html),
 [MS-DOS tuning notes](https://dos-help.soulsphere.org/help.hlp/Buffers--Notes.html)
 and [Microsoft KB 232557](https://ftp.zx.net.nz/pub/archive/ftp.microsoft.com/MISC/KB/en-us/232/557.HTM).
-Both `./build test-dos-buffers` and `./build test-dos-stacks` run the same
-combined regression suite.
+
+#### Reviewing the last drive letter in CONFIG.SYS
+
+Run `WHPPROBE /LASTDRIVE`, `WHPPROBE --lastdrive` or press **L** on the
+DOS version and memory screen. To review another file, use a command
+such as `WHPPROBE /LASTDRIVE A:\CONFIG.SYS`. WHPPROBE reads the file
+without changing drives, probing media or modifying the file.
+
+`LASTDRIVE=M` requests 13 letter slots from A through M. Use a single
+letter without a colon. The report accepts lowercase input. The DOS 7
+profiles also recognize `LASTDRIVEHIGH`, which requests upper memory
+for the drive data. The letter range stays the same.
+
+DOS may need a higher limit to accommodate drives assigned at boot.
+WHPPROBE cannot establish the actual limit or which letters are free
+from CONFIG.SYS alone. Keep a working configuration. For example, if
+`LASTDRIVE=D` is set and MSCDEX needs E, allow at least E. Account for
+SUBST aliases and network mappings as well. If Z is already specified,
+check for letter conflicts. An omitted directive leaves the default to DOS.
+The same profile, boot menu and input checks apply to all three reports.
+
+See [MS-DOS 6.22 LASTDRIVE](https://www.infania.net/misc/dos622help/lastdrive.html),
+[drive assignments at startup](https://freedos.link/OS/Using_MS-DOS_622.pdf#page=826)
+and [Microsoft KB 232557](https://ftp.zx.net.nz/pub/archive/ftp.microsoft.com/MISC/KB/en-us/232/557.HTM).
+Run `./build test-dos-lastdrive`, `./build test-dos-buffers` or
+`./build test-dos-stacks` for the combined CONFIG.SYS regression suite.
 
 #### Read-only memory-resource survey
 

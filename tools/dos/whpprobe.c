@@ -28,6 +28,7 @@
 #include "dos_version.h"
 #include "stacks.h"
 #include "buffers.h"
+#include "lastdrive.h"
 #include "config_sys.h"
 #include "legacy_bios.h"
 #include "identity.h" /* storage mode evidence only */
@@ -310,7 +311,7 @@ static int report_config(const char *path, enum whp_config_key key)
         drive = whp_stacks_boot_drive();
         if (!drive) {
             printf("Boot drive unknown. Use WHPPROBE /%s path-to-file.\n",
-                   key == WHP_CONFIG_BUFFERS ? "BUFFERS" : "STACKS");
+                   whp_config_name(key));
             return 1;
         }
         boot_file[0] = (char)('A' + drive - 1u);
@@ -327,7 +328,9 @@ static int report_config(const char *path, enum whp_config_key key)
         return 1;
     }
     sample_dos_version(&dos, &oem, &dr_ax);
-    if (key == WHP_CONFIG_BUFFERS)
+    if (key == WHP_CONFIG_LASTDRIVE)
+        result = whp_lastdrive_report(input, stdout, dos.profile);
+    else if (key == WHP_CONFIG_BUFFERS)
         result = whp_buffers_report(input, stdout, dos.profile);
     else
         result = whp_stacks_report(input, stdout, dos.profile);
@@ -1416,19 +1419,24 @@ static int menu_main(void)
             else
                 puts("Conventional memory boundary unavailable.");
             puts("Boundary does not measure free RAM.");
-            puts("\n[M] Memory/PCI  [C] ACPI  [T] Stacks  [B] Buffers  [Enter/Esc] Menu");
+            puts("\n[M] Memory/PCI  [C] ACPI  [Enter/Esc] Menu\n"
+                 "CONFIG.SYS  [T] Stacks  [B] Buffers  [L] Last drive");
             puts("VESA video report: run WHPPROBE /V > VESA.TXT");
             puts("Video ports: run WHPPROBE /D > PORTS.TXT");
             for (;;) {
                 int key = menu_read_key();
                 if (key == 13 || key == 27)
                     break;
-                if (key == 't' || key == 'T' || key == 'b' || key == 'B') {
-                    int buffers = key == 'b' || key == 'B';
+                if (key == 't' || key == 'T' || key == 'b' || key == 'B' ||
+                    key == 'l' || key == 'L') {
+                    enum whp_config_key topic = WHP_CONFIG_STACKS;
+                    if (key == 'b' || key == 'B')
+                        topic = WHP_CONFIG_BUFFERS;
+                    if (key == 'l' || key == 'L')
+                        topic = WHP_CONFIG_LASTDRIVE;
                     menu_clear();
-                    menu_header(buffers ? "CONFIG.SYS disk buffers" :
-                                          "CONFIG.SYS interrupt stacks");
-                    report_config(NULL, buffers ? WHP_CONFIG_BUFFERS : WHP_CONFIG_STACKS);
+                    menu_header(whp_config_name(topic));
+                    report_config(NULL, topic);
                     menu_pause();
                     break;
                 }
@@ -1479,6 +1487,9 @@ int main(int argc, char **argv)
     if ((argc == 2 || argc == 3) && (strcmp(argv[1], "/BUFFERS") == 0 ||
                                      strcmp(argv[1], "--buffers") == 0))
         return report_config(argc == 3 ? argv[2] : NULL, WHP_CONFIG_BUFFERS);
+    if ((argc == 2 || argc == 3) && (strcmp(argv[1], "/LASTDRIVE") == 0 ||
+                                     strcmp(argv[1], "--lastdrive") == 0))
+        return report_config(argc == 3 ? argv[2] : NULL, WHP_CONFIG_LASTDRIVE);
     if (argc == 2 && (strcmp(argv[1], "/C") == 0 ||
                       strcmp(argv[1], "--acpi") == 0))
         return report_acpi();
@@ -1522,6 +1533,7 @@ int main(int argc, char **argv)
         puts("WHPPROBE [/R|/A|/M|/A20|/XMS|/EMS|/S|/C|/D|/V|/?]");
         puts("WHPPROBE /STACKS [file] = review CONFIG.SYS interrupt stacks.");
         puts("WHPPROBE /BUFFERS [file] = review CONFIG.SYS disk buffers.");
+        puts("WHPPROBE /LASTDRIVE [file] = review the requested drive letter limit.");
         puts("Omit [file] to check the boot drive's CONFIG.SYS.");
         puts("No option: DOS menu when interactive; report if redirected.");
         puts("/R = standard report; /A = all PCI; /M = memory survey.");

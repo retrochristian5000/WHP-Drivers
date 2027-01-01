@@ -10,6 +10,8 @@ struct config_case {
 };
 
 static const struct config_case cases[] = {
+    {WHP_DOS_PROFILE_622, "LASTDRIVE?=D\nSTACKS=9,128\nLASTDRIVE=Z",
+     "STACKS=9,256 (+1152 bytes", "LASTDRIVE"},
     {WHP_DOS_PROFILE_622, "REM STACKS=0,0\r\n;STACKS=8,64\r\n",
      "No explicit", "Line "},
     {WHP_DOS_PROFILE_622, "DEVICE=C:\\PRIVATE.SYS\r\n stacks = 9, 128 ; note\r\n",
@@ -57,6 +59,8 @@ static const struct config_case cases[] = {
 };
 
 static const struct config_case buffers[] = {
+    {WHP_DOS_PROFILE_710, "LASTDRIVEHIGH=12\nBUFFERS=20,2\n?LASTDRIVE=Z",
+     "Secondary buffers: 2.", "LASTDRIVE"},
     {WHP_DOS_PROFILE_622, "REM BUFFERS=9\n;BUFFERS=5\nBUFFERSHIGHER=10\nSTACKS=9,128",
      "No explicit BUFFERS", "Line "},
     {WHP_DOS_PROFILE_622, "STACKS=9,128\r\n buffers = 15 ; PRIVATE",
@@ -92,6 +96,38 @@ static const struct config_case buffers[] = {
     {WHP_DOS_PROFILE_622, "BUFFERS=20\x1a" "BUFFERS=30", "about 10640", "No single setting"}
 };
 
+static const struct config_case lastdrive[] = {
+    {WHP_DOS_PROFILE_622, "REM LASTDRIVE=Z\n;LASTDRIVE=A\nLASTDRIVEHIGHER=M",
+     "No explicit LASTDRIVE", "Line "},
+    {WHP_DOS_PROFILE_622, "DEVICE=C:\\PRIVATE.SYS\r\n lastdrive = m ; note",
+     "Line 2: LASTDRIVE=M", "PRIVATE"},
+    {WHP_DOS_PROFILE_622, "LASTDRIVE=A", "1 letter slot starting at A", "slots"},
+    {WHP_DOS_PROFILE_622, "LASTDRIVE C", "needs D, try LASTDRIVE=D", "LASTDRIVEHIGH"},
+    {WHP_DOS_PROFILE_710, "LASTDRIVE=Z", "Z already covers every letter", "needs "},
+    {WHP_DOS_PROFILE_700, "LASTDRIVEHIGH=y", "needs Z, try LASTDRIVEHIGH=Z", "LASTDRIVE=Z"},
+    {WHP_DOS_PROFILE_710, "lastdrivehigh = f", "Upper memory requested", "6.22"},
+    {WHP_DOS_PROFILE_622, "LASTDRIVEHIGH=E", "6.22 uses LASTDRIVE", "needs "},
+    {WHP_DOS_PROFILE_622, "LASTDRIVE=", "unreadable", "Requested last"},
+    {WHP_DOS_PROFILE_622, "LASTDRIVE=M:", "without a colon", "Requested last"},
+    {WHP_DOS_PROFILE_622, "LASTDRIVE=MM", "unreadable", "Requested last"},
+    {WHP_DOS_PROFILE_622, "LASTDRIVE=13", "unreadable", "Requested last"},
+    {WHP_DOS_PROFILE_622, "LASTDRIVE=@", "unreadable", "Requested last"},
+    {WHP_DOS_PROFILE_622, "LASTDRIVE=[", "unreadable", "Requested last"},
+    {WHP_DOS_PROFILE_622, "LASTDRIVE=M,2", "unreadable", "Requested last"},
+    {WHP_DOS_PROFILE_622, "LASTDRIVE=M STACKS=9,128", "unreadable", "Requested last"},
+    {WHP_DOS_PROFILE_710, "LASTDRIVE=D\nLASTDRIVEHIGH=X", "No single setting", "needs "},
+    {WHP_DOS_PROFILE_622, "[menu]\n[dos]\nLASTDRIVE=K", "No single setting", "needs "},
+    {WHP_DOS_PROFILE_622, "INCLUDE=more\nLASTDRIVE=E", "No single setting", "needs "},
+    {WHP_DOS_PROFILE_622, "LASTDRIVE?=C", "No single setting", "needs "},
+    {WHP_DOS_PROFILE_622, "?LASTDRIVE=C", "No single setting", "needs "},
+    {WHP_DOS_PROFILE_622, "BUFFERS?=7\rLASTDRIVE=M\rSTACKS=bad\rBUFFERS=8",
+     "13 letter slots", "No single setting"},
+    {WHP_DOS_PROFILE_622, "LASTDRIVE=E\x1a" "LASTDRIVE=Q", "needs F", "No single setting"},
+    {WHP_DOS_PROFILE_OTHER, "LASTDRIVE=K", "No MS-DOS profile", "needs "},
+    {WHP_DOS_PROFILE_UNVERIFIED, "LASTDRIVE=K", "No MS-DOS profile", "needs "},
+    {WHP_DOS_PROFILE_LEGACY, "", "No MS-DOS profile", "Keep the DOS default"}
+};
+
 typedef int (*report_fn)(FILE *, FILE *, enum whp_dos_api_profile);
 
 static void check(report_fn report, const char *data, size_t size, enum whp_dos_api_profile profile,
@@ -115,27 +151,43 @@ static void check(report_fn report, const char *data, size_t size, enum whp_dos_
     fclose(in);
 }
 
-int main(void)
+#define ARRAY_COUNT(a) (sizeof(a) / sizeof((a)[0]))
+
+static void run_cases(const char *name, report_fn report,
+                      const struct config_case *tests, size_t count,
+                      const char *binary, size_t binary_size, const char *advice)
 {
     static char data[65536];
-    size_t i, j;
-    for (i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i)
-        check(whp_stacks_report, cases[i].input, strlen(cases[i].input), cases[i].profile,
-              0, cases[i].wanted, cases[i].excluded);
-    check(whp_stacks_report, "STACKS=9,128\0", 13, WHP_DOS_PROFILE_622,
-          1, "Incomplete scan", "Test ");
-    for (j = 0; j < sizeof(buffers) / sizeof(buffers[0]); ++j)
-        check(whp_buffers_report, buffers[j].input, strlen(buffers[j].input),
-              buffers[j].profile, 0, buffers[j].wanted, buffers[j].excluded);
-    check(whp_buffers_report, "BUFFERS=10\0", 11, WHP_DOS_PROFILE_622,
-          1, "Incomplete scan", "about ");
+    size_t i;
+    for (i = 0; i < count; ++i)
+        check(report, tests[i].input, strlen(tests[i].input), tests[i].profile,
+              0, tests[i].wanted, tests[i].excluded);
+    check(report, binary, binary_size, WHP_DOS_PROFILE_622, 1, "Incomplete scan", advice);
     memset(data, ' ', 256);
-    check(whp_buffers_report, data, 256, WHP_DOS_PROFILE_622, 1, "Incomplete scan", "about ");
-    check(whp_stacks_report, data, 256, WHP_DOS_PROFILE_622, 1, "Incomplete scan", "Test ");
+    check(report, data, 256, WHP_DOS_PROFILE_622, 1, "Incomplete scan", advice);
     memset(data, '\n', sizeof(data));
-    check(whp_buffers_report, data, sizeof(data), WHP_DOS_PROFILE_622, 1, "Incomplete scan", "about ");
-    check(whp_stacks_report, data, sizeof(data), WHP_DOS_PROFILE_622, 1, "Incomplete scan", "Test ");
-    printf("DOS STACKS: %zu configuration cases passed\n", i + 3);
-    printf("DOS BUFFERS: %zu configuration cases passed\n", j + 3);
+    check(report, data, sizeof(data), WHP_DOS_PROFILE_622, 1, "Incomplete scan", advice);
+    printf("DOS %s: %zu configuration cases passed\n", name, count + 3);
+}
+
+int main(void)
+{
+    char input[] = "LASTDRIVE=a";
+    char expected[48];
+    int i;
+    run_cases("STACKS", whp_stacks_report, cases, ARRAY_COUNT(cases),
+              "STACKS=9,128", sizeof("STACKS=9,128"), "Test ");
+    run_cases("BUFFERS", whp_buffers_report, buffers, ARRAY_COUNT(buffers),
+              "BUFFERS=10", sizeof("BUFFERS=10"), "about ");
+    run_cases("LASTDRIVE", whp_lastdrive_report, lastdrive, ARRAY_COUNT(lastdrive),
+              "LASTDRIVE=D", sizeof("LASTDRIVE=D"), "Requested last");
+    for (i = 0; i < 26; ++i) {
+        input[sizeof(input) - 2] = (char)('a' + i);
+        snprintf(expected, sizeof(expected), "Requested last letter: %c (%d letter",
+                 'A' + i, i + 1);
+        check(whp_lastdrive_report, input, strlen(input), WHP_DOS_PROFILE_622,
+              0, expected, "unreadable");
+    }
+    puts("DOS LASTDRIVE: all 26 letter counts passed");
     return 0;
 }

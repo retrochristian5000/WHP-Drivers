@@ -49,6 +49,7 @@ class TestDOSPackages(unittest.TestCase):
             self.assertIn(b"/EMS", tar_files["WHPPROBE/README.TXT"])
             self.assertIn(b"/STACKS", tar_files["WHPPROBE/README.TXT"])
             self.assertIn(b"/BUFFERS", tar_files["WHPPROBE/README.TXT"])
+            self.assertIn(b"/LASTDRIVE", tar_files["WHPPROBE/README.TXT"])
             self.assertEqual(len(tar_files), 3)
             sums = (root / "out" / "SHA256SUMS").read_text(encoding="ascii")
             for path in (tgz, zip_path):
