@@ -638,6 +638,48 @@ all DOS allocations, enumerate EMS or XMS handles or inspect drivers' DMA buffer
 and physical memory stability remain unverified. The /R and /A reports
 are unchanged; the memory survey is an additional opt-in report.
 
+#### ATA/ATAPI revision evidence (explicit IDENTIFY)
+
+`WHPPROBE /ATA P0`, `P1`, `S0`, or `S1` requests information for one
+primary/secondary device 0/1. This is **not** part of the automatic report
+or menu. Run it only from standalone real-mode DOS, without a disk driver
+or resident utility concurrently using the channel. It refuses protected
+mode/V86, a missing or incomplete PCI BIOS inventory, conflicting legacy
+IDE decoders, native PCI/RAID/AHCI modes, and unverified controllers.
+Currently live access is restricted to the Intel PIIX3 (8086:7010) whose
+selected compatibility channel has verified IDETIM/I/O enable and bus
+mastering disabled. It is not yet a physical AMD FCH/AHCI test.
+
+The probe checks alternate status, refuses a busy or pending data phase,
+selects only the requested device and issues IDENTIFY DEVICE (ECh) or
+IDENTIFY PACKET DEVICE (A1h). Packet selection requires the ATAPI
+14h/EBh signature, including an explicit abort of the ATA request if
+needed. It uses bounded polling and reads the single 256-word information
+block. It issues no media data transfer, SET FEATURES, write command,
+reset, DMA, device-control or PCI configuration write. It may acknowledge
+the probe's interrupt after completion; exclusive access matters. On a
+busy/incomplete command it leaves the device alone rather than force a
+reset. A refusal or timeout is unknown, not proof that the drive is absent.
+
+For an ATA device behind another controller (including SATA or FCH),
+`WHPPROBE /ATAFILE IDENTIFY.BIN` decodes one previously captured,
+little-endian 512-byte IDENTIFY block without any controller access.
+The decoder rejects empty/floating-bus blocks, invalid optional checksums,
+and contradictions between the command type and word 0. It distinguishes
+ATA, CompactFlash and ATAPI peripheral types, including optical drives.
+Word 80 is a bitmap: report every advertised historical ATA-1 through
+ATA/ATAPI-7, ATA8-ACS and ACS-2 through ACS-5. Zero/all-ones means
+unreported; unknown/reserved bits are not guessed. Word 81's minor
+revision code is retained rather than conflated with the major version.
+These are device-reported claims, not negotiated SATA link rate,
+controller capability or proof of driver compatibility.
+
+References: T13 [ATA/ATAPI-5 working draft](https://www.rockbox.org/realwiki/pub/Main/DataSheets/ata-atapi-v5.pdf),
+[ATA8-ACS working draft](https://tc.gtisc.gatech.edu/cs3210/2017/spring/r/hardware/ATA8-ACS.pdf),
+and [T13 standards list](https://t13.org/standards-published). Run
+`./build test-dos-ata` for synthetic command, status, revision and
+binary-file validation. Real hardware I/O has not been tested.
+
 #### Explicit legacy ACPI firmware scan
 
 Run `WHPPROBE.EXE /C` (or `--acpi`), or choose **DOS version and

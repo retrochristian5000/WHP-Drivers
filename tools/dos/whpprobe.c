@@ -16,6 +16,7 @@
 #include "memory_survey.h"
 #include "a20.h"
 #include "e820.h"
+#include "ata_probe.h"
 #include "xms.h"
 #include "ems.h"
 #include "pci_config_report.h"
@@ -88,6 +89,101 @@ static int pci_bios_installed(unsigned int *last_bus,
     *last_bus = (unsigned int)outregs.h.cl;
     *version = (unsigned int)outregs.w.bx;
     return 1;
+}
+
+/* Explicit, single-target probe only. Require real mode, unique
+ * compatibility channel identity, actual PIIX3 IDETIM enable and BME off.
+ * PCI observations alone never authorize native/AHCI/RAID port access. */
+static int report_ata(const char *target)
+{
+    struct whp_pci95_bios_reader reader;
+    struct whp_piix3_ide_snapshot chosen, candidate;
+    struct whp_ata_io io;
+    uint16_t words[256];
+    unsigned int last, version, bus, dev, fn, multi, channel, drive, owners = 0;
+    enum whp_pci95_bios_result read_result;
+    enum whp_ata_result result;
+
+    if (strlen(target) != 2u ||
+        (target[0] != 'P' && target[0] != 'S') ||
+        (target[1] != '0' && target[1] != '1')) {
+        puts("Use /ATA P0, P1, S0 or S1 in standalone real-mode DOS.");
+        return 2;
+    }
+    if (!whp_ata_dos_real_mode() || !pci_bios_installed(&last, &version)) {
+        puts("ATA port probe refused: real mode and PCI BIOS required.");
+        return 1;
+    }
+    channel = target[0] == 'S';
+    drive = (unsigned int)(target[1] - '0');
+    reader.read_word = bios_word;
+    reader.context = 0;
+    memset(&chosen, 0, sizeof(chosen));
+    for (bus = 0; bus <= last; ++bus) {
+        for (dev = 0; dev < 32u; ++dev) {
+            multi = 0;
+            for (fn = 0; fn < 8u; ++fn) {
+                if (fn && !multi)
+                    break;
+                read_result = whp_pci95_bios_read_config(&reader, (uint8_t)bus,
+                    (uint8_t)(dev * 8u + fn), config_bytes, 64u);
+                if (read_result == WHP_PCI95_BIOS_NO_DEVICE) {
+                    if (!fn)
+                        break;
+                    continue;
+                }
+                if (read_result != WHP_PCI95_BIOS_OK) {
+                    puts("ATA port probe refused: incomplete PCI inventory.");
+                    return 1;
+                }
+                if (!fn)
+                    multi = config_bytes[14] & 0x80u;
+                if (config_bytes[11] != 1u || config_bytes[10] != 1u ||
+                    !(config_bytes[4] & 1u) ||
+                    (config_bytes[9] & (1u << (channel * 2u))))
+                    continue;
+                ++owners;
+                if (whp_piix3_ide_decode(config_bytes, 64u, &candidate)) {
+                    read_result = whp_pci95_bios_read_config(&reader, (uint8_t)bus,
+                        (uint8_t)(dev * 8u + fn), config_bytes, 256u);
+                    if (read_result == WHP_PCI95_BIOS_OK &&
+                        whp_piix3_ide_decode(config_bytes, 256u, &candidate))
+                        chosen = candidate;
+                }
+            }
+        }
+    }
+    if (owners != 1u || !chosen.class_contract_ok || chosen.bus_master_enabled ||
+        chosen.channel[channel].expected_decode != WHP_PIIX3_DECODE_ENABLED) {
+        puts("ATA port probe refused: no unique idle-policy PIIX3 channel.");
+        puts("Use /ATAFILE with a captured IDENTIFY block instead.");
+        return 1;
+    }
+    puts("Explicit ATA IDENTIFY; no media read/write, reset or DMA.");
+    puts("Run only with exclusive controller access (no disk TSRs).");
+    whp_ata_dos_io(&io);
+    result = whp_ata_identify(&io, chosen.channel[channel].command_port,
+                             chosen.channel[channel].control_port, drive, words);
+    if (result == WHP_ATA_DISK || result == WHP_ATA_PACKET)
+        return whp_ata_report(stdout, words, result) ? 0 : 1;
+    printf("ATA probe did not complete (status %u). Versions unknown.\n",
+           (unsigned int)result);
+    return 1;
+}
+
+static int report_ata_file(const char *path)
+{
+    FILE *input = fopen(path, "rb");
+    int result;
+    if (!input || isatty(fileno(input))) {
+        if (input)
+            fclose(input);
+        puts("Cannot read captured IDENTIFY file.");
+        return 1;
+    }
+    result = whp_ata_file(input, stdout);
+    fclose(input);
+    return result;
 }
 
 static void print_caps(const char *label, int status, unsigned int pcie)
@@ -1534,6 +1630,12 @@ int main(int argc, char **argv)
     if ((argc == 2 || argc == 3) && (strcmp(argv[1], "/HIMEM") == 0 ||
                                      strcmp(argv[1], "--himem") == 0))
         return report_config(argc == 3 ? argv[2] : NULL, WHP_CONFIG_HIMEM);
+    if (argc == 3 && (strcmp(argv[1], "/ATA") == 0 ||
+                      strcmp(argv[1], "--ata") == 0))
+        return report_ata(argv[2]);
+    if (argc == 3 && (strcmp(argv[1], "/ATAFILE") == 0 ||
+                      strcmp(argv[1], "--atafile") == 0))
+        return report_ata_file(argv[2]);
     if (argc == 2 && (strcmp(argv[1], "/C") == 0 ||
                       strcmp(argv[1], "--acpi") == 0))
         return report_acpi();
@@ -1582,6 +1684,8 @@ int main(int argc, char **argv)
         puts("Omit [file] to check the boot drive's CONFIG.SYS.");
         puts("No option: DOS menu when interactive; report if redirected.");
         puts("/R = standard report; /A = all PCI; /M = memory survey.");
+        puts("/ATA P0|P1|S0|S1 = explicit PIIX3 IDENTIFY (real mode only).");
+        puts("/ATAFILE file = decode captured 512-byte IDENTIFY data.");
         puts("/A20 = BIOS gate state and control methods only (also in /M).");
         puts("/XMS = XMS manager, HMA, A20 and free blocks (also in /M).");
         puts("/EMS = check INT 67h, then query EMS if present (also in /M).");
