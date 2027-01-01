@@ -6,6 +6,9 @@ on:
       - .github/workflows/holly2-dos.yml
       - drivers/bus/holly2-dos/**
       - tools/dos/build_holly2.sh
+      - tools/dos/dos-flat.ld
+      - tools/verify_dos_flat.py
+      - tests/test_dos_flat.py
       - tests/test_dos_holly2.py
       - documentation/holly2-dos.md
   workflow_dispatch:
@@ -22,6 +25,8 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+      - name: Reject invalid CPU, linker layouts and object formats
+        run: python3 tests/test_dos_flat.py
       - name: Assemble and link DOS device and client
         run: |
           set -eu

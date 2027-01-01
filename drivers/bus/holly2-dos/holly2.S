@@ -4,6 +4,7 @@
  */
 .intel_syntax noprefix
 .code16
+.arch i386
 .section .text
 .global _start
 _start:
@@ -533,4 +534,6 @@ visited: .space 8
 cap_candidate: .byte 0
 .align 16
     .space 2048
+.global __dos_resident_end
 stack_top:
+__dos_resident_end:

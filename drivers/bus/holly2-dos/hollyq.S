@@ -1,6 +1,7 @@
 /* DOS .COM client for the read-only WHPHLY2 character device. */
 .intel_syntax noprefix
 .code16
+.arch i386
 .section .text
 .global _start
 _start:

@@ -37,7 +37,30 @@ sh ./tools/dos/build_holly2.sh
 
 Linux uses the explicit GNU as/ld ELF seed; on macOS set `WHP_DOS_AS`
 and `WHP_DOS_LD` to the selected x86 ELF GNU Binutils executables.
-Apple Mach-O tools are not interchangeable. The build emits
+Apple Mach-O tools are not interchangeable. On non-x86 Linux, likewise
+provide explicit x86 GNU tools if the native pair cannot target i386.
+The assembly explicitly selects 16-bit instructions and the 386 ISA.
+The shared flat linker layout requires the SYS header at offset zero,
+COM entry at 100h, a single initialized code/data image, and a bounded
+resident end including the private stack. It rejects nonempty .bss,
+.data, other unexpected sections, unresolved relocations, later-CPU
+instructions and an image extending into the final 256 bytes of the
+segment. The build verifies actual ELF32 i386 input and exact output
+length, not only the compiler/linker version banners. The existing
+HOLLY2 character header and entry offsets are validated separately.
+The old default linker silently discarded a synthetic 32-byte BSS;
+this now fails before packaging.
+
+OpenWatcom's 16-bit DOS C compiler and MZ linker are used separately for
+WHPPROBE. A DOS SYS is not a normal MZ application or a Windows WDM
+driver. GCC's [documented -m16 option](https://gcc.gnu.org/onlinedocs/gcc/x86-Options.html)
+retains the 32-bit C ABI with 16-bit-mode encodings; it is not a drop-in
+16-bit DOS driver compiler. A future C driver needs its own tested
+strategy/interrupt far-return stubs, resident memory and segment model,
+runtime initialization and request-packet ABI. The current assembler
+route accepts no C runtime or implicit startup sections.
+
+The build emits
 `.build/holly2-dos/HOLLY2.SYS` and `HOLLYQ.COM` from source;
 it never downloads a DOS driver or modifies CONFIG.SYS.
 
@@ -144,6 +167,9 @@ snapshots, not current link state or physical slot proof.
 
 ## Validation boundary
 
+Run `python3 tests/test_dos_flat.py` to exercise the compiler/linker
+boundary, including malformed targets, unsupported opcodes, incorrect
+origins, missing resident end, BSS and relocated COM addresses.
 The test runs the actual assembled 16-bit driver and COM client under
 Unicorn with simulated DOS request packets and PCI BIOS calls. It
 checks header and strategy/interrupt returns, register/stack
