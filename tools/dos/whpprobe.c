@@ -34,6 +34,7 @@
 #include "buffers.h"
 #include "lastdrive.h"
 #include "himem.h"
+#include "vcache.h"
 #include "config_sys.h"
 #include "legacy_bios.h"
 #include "identity.h" /* storage mode evidence only */
@@ -183,6 +184,30 @@ static int report_ata_file(const char *path)
         return 1;
     }
     result = whp_ata_file(input, stdout);
+    fclose(input);
+    return result;
+}
+
+static int report_vcache(int argc, char **argv)
+{
+    FILE *input;
+    enum whp_windows_profile profile = WHP_WIN_UNKNOWN;
+    uint32_t ram_mib = 0;
+    int result;
+    if (argc < 3 || argc > 5 ||
+        (argc >= 4 && !whp_vcache_profile(argv[3], &profile)) ||
+        (argc == 5 && !whp_vcache_ram(argv[4], &ram_mib))) {
+        puts("Use /VCACHE path [95|98|98SE|ME|WFW311|UNKNOWN] [RAM_MiB].");
+        return 2;
+    }
+    input = fopen(argv[2], "rb");
+    if (!input || isatty(fileno(input))) {
+        if (input)
+            fclose(input);
+        puts("Cannot read SYSTEM.INI file. No recommendation.");
+        return 1;
+    }
+    result = whp_vcache_report(input, stdout, profile, ram_mib);
     fclose(input);
     return result;
 }
@@ -1634,6 +1659,9 @@ int main(int argc, char **argv)
     if ((argc == 2 || argc == 3) && (strcmp(argv[1], "/HIMEM") == 0 ||
                                      strcmp(argv[1], "--himem") == 0))
         return report_config(argc == 3 ? argv[2] : NULL, WHP_CONFIG_HIMEM);
+    if (argc >= 2 && (strcmp(argv[1], "/VCACHE") == 0 ||
+                      strcmp(argv[1], "--vcache") == 0))
+        return report_vcache(argc, argv);
     if (argc == 3 && (strcmp(argv[1], "/ATA") == 0 ||
                       strcmp(argv[1], "--ata") == 0))
         return report_ata(argv[2]);
@@ -1689,6 +1717,7 @@ int main(int argc, char **argv)
         puts("WHPPROBE /STACKS [file] = review CONFIG.SYS interrupt stacks.");
         puts("WHPPROBE /BUFFERS [file] = review CONFIG.SYS disk buffers.");
         puts("WHPPROBE /LASTDRIVE [file] = review the requested drive letter limit.");
+        puts("WHPPROBE /VCACHE file [Windows release] [RAM MiB] = review SYSTEM.INI.");
         puts("WHPPROBE /HIMEM [file] = review HIMEM /MACHINE.");
         puts("Omit [file] to check the boot drive's CONFIG.SYS.");
         puts("No option: DOS menu when interactive; report if redirected.");

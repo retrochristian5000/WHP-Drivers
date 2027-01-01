@@ -1254,7 +1254,7 @@ dos_probe_build() {
         "$watcom_bin_dir/wcc" -zq -wx -bt=dos -ms \
             "-fo=$out_dir/a20.obj" "$root/tools/dos/a20.c" ||
             die "DOS A20 BIOS query compilation failed"
-        for source in xms xms_dos e820 e820_dos ata_probe ata_probe_dos ems dpmi dpmi_dos config_sys stacks buffers lastdrive himem menu_dos; do
+        for source in xms xms_dos e820 e820_dos ata_probe ata_probe_dos ems dpmi dpmi_dos config_sys vcache stacks buffers lastdrive himem menu_dos; do
             "$watcom_bin_dir/wcc" -zq -wx -bt=dos -ms \
                 "-fo=$out_dir/$source.obj" "$root/tools/dos/$source.c" ||
                 die "DOS memory probe compilation failed: $source.c"
@@ -1318,6 +1318,7 @@ dos_probe_build() {
             file "$out_dir/ems.obj" \
             file "$out_dir/dpmi.obj" file "$out_dir/dpmi_dos.obj" \
             file "$out_dir/config_sys.obj" \
+            file "$out_dir/vcache.obj" \
             file "$out_dir/stacks.obj" \
             file "$out_dir/buffers.obj" \
             file "$out_dir/lastdrive.obj" \
@@ -1409,6 +1410,10 @@ test_dos_memory_survey() {
         "$root/tools/dos/dpmi_dos.c" "$root/tests/dos-dpmi.c" \
         -o "$out_dir/dos-dpmi-host-test" || die "DOS DPMI host compile failed"
     "$out_dir/dos-dpmi-host-test" || die "DOS DPMI regression failed"
+    cc -std=c11 -Wall -Wextra -Werror -I"$root/tools/dos" \
+        "$root/tools/dos/vcache.c" "$root/tests/dos-vcache.c" \
+        -o "$out_dir/dos-vcache-host-test" || die "DOS VCache host compile failed"
+    "$out_dir/dos-vcache-host-test" || die "DOS VCache regression failed"
 }
 
 # Synthetic ACPI scan: no real physical memory reads.
@@ -2045,7 +2050,7 @@ case "${1:-}" in
     test-dos-xms) test_dos_xms ;;
     test-dos-ems) test_dos_ems ;;
     test-dos-stacks|test-dos-buffers|test-dos-lastdrive|test-dos-himem) test_dos_stacks ;;
-    test-dos-memory-survey|test-dos-ata|test-dos-dpmi) test_dos_memory_survey ;;
+    test-dos-memory-survey|test-dos-ata|test-dos-dpmi|test-dos-vcache) test_dos_memory_survey ;;
     test-dos-version) test_dos_version ;;
     test-dos-legacy-bios) test_dos_legacy_bios ;;
     test-fch-sata-identity) test_fch_sata_identity ;;
@@ -2071,5 +2076,5 @@ case "${1:-}" in
         cd "$root"
         exec python3 -m unittest discover -s tests -p 'test_vxd_format.py'
         ;;
-    *) printf 'Usage: %s {bootstrap|bootstrap-watcom|display-win16-check|display-ddk-check|audio-win16-check|audio-ddk-check|llvm-ndis31-abi-check|llvm-ndis31-core-audit|test-ndis31-llvm|ndis31-ddk-check|ndis31-adapter-check|test-ndis31-adapter|ndis31-ddk-inventory|ndis31-link-inventory|ndis31-link-audit|test-ndis31-libs|test-ndis31-audit|minivdd-check|check|smoke|smoke-vxd|smoke-radeon6410d|test-video-ports|test-video-ports-linux|test-radeon-3d|test-radeon-3d-draw-linux|test-radeon-3d-linux|build-r3dread|smoke-wdm|test-common|test-wdm|test-wdm-emulated|test-wdm-wine|test-win98se-display|win98se-display-build|test-win9x-ddraw|smoke-hda|test-hda-probe|test-hda-water|smoke-rtl8111e|test-rtl8111e-pci-snapshot|test-rtl8111e-win98se-pnp|test-rtl8111e-ndis50-ethernet|test-pci95-bridge|test-amd12-pcie-topology|test-pci-dos-memory|test-pci95-bios-read|test-pci-config-registers|test-dos-acpi-scan|test-dos-vesa-report|test-dos-radeon|dos-radeon-build|test-probe-menu|test-probe-scope|test-dos-a20|test-dos-xms|test-dos-ems|test-dos-stacks|test-dos-buffers|test-dos-lastdrive|test-dos-himem|test-dos-memory-survey|test-dos-ata|test-dos-dpmi|test-dos-version|test-dos-legacy-bios|test-fch-sata-identity|test-pci-piix3-ide|test-usb-pci-hci|test-brother-mfc290c|build-brother-mfc290c-macos|probe-brother-mfc290c-macos|probe-system-macos|test-dos-mz|dos-probe-build|dos-pci-build|inf-check|rtl8111e-inf-check|watcom-check|watcom-smoke-vxd|test-le|verify-vxd <file>|test-format}\n' "$0" >&2; exit 2 ;;
+    *) printf 'Usage: %s {bootstrap|bootstrap-watcom|display-win16-check|display-ddk-check|audio-win16-check|audio-ddk-check|llvm-ndis31-abi-check|llvm-ndis31-core-audit|test-ndis31-llvm|ndis31-ddk-check|ndis31-adapter-check|test-ndis31-adapter|ndis31-ddk-inventory|ndis31-link-inventory|ndis31-link-audit|test-ndis31-libs|test-ndis31-audit|minivdd-check|check|smoke|smoke-vxd|smoke-radeon6410d|test-video-ports|test-video-ports-linux|test-radeon-3d|test-radeon-3d-draw-linux|test-radeon-3d-linux|build-r3dread|smoke-wdm|test-common|test-wdm|test-wdm-emulated|test-wdm-wine|test-win98se-display|win98se-display-build|test-win9x-ddraw|smoke-hda|test-hda-probe|test-hda-water|smoke-rtl8111e|test-rtl8111e-pci-snapshot|test-rtl8111e-win98se-pnp|test-rtl8111e-ndis50-ethernet|test-pci95-bridge|test-amd12-pcie-topology|test-pci-dos-memory|test-pci95-bios-read|test-pci-config-registers|test-dos-acpi-scan|test-dos-vesa-report|test-dos-radeon|dos-radeon-build|test-probe-menu|test-probe-scope|test-dos-a20|test-dos-xms|test-dos-ems|test-dos-stacks|test-dos-buffers|test-dos-lastdrive|test-dos-himem|test-dos-memory-survey|test-dos-ata|test-dos-dpmi|test-dos-vcache|test-dos-version|test-dos-legacy-bios|test-fch-sata-identity|test-pci-piix3-ide|test-usb-pci-hci|test-brother-mfc290c|build-brother-mfc290c-macos|probe-brother-mfc290c-macos|probe-system-macos|test-dos-mz|dos-probe-build|dos-pci-build|inf-check|rtl8111e-inf-check|watcom-check|watcom-smoke-vxd|test-le|verify-vxd <file>|test-format}\n' "$0" >&2; exit 2 ;;
 esac

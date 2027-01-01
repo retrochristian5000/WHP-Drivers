@@ -514,6 +514,53 @@ accesses, and never edits CONFIG.SYS. Run `./build test-dos-himem` for
 the combined host fixtures, including all documented numerical codes and
 aliases. The source-built DOS workflow links the report into WHPPROBE.
 
+#### Reviewing Windows [VCACHE] in SYSTEM.INI
+
+Use an explicit path: `WHPPROBE /VCACHE C:\WINDOWS\SYSTEM.INI`.
+To tailor the guidance for a confirmed Windows 98 SE installation
+with 4096 MiB of installed RAM, use:
+
+```text
+WHPPROBE /VCACHE C:\WINDOWS\SYSTEM.INI 98SE 4096
+```
+
+The optional release is `95`, `98`, `98SE`, `ME`, `WFW311` or
+`UNKNOWN`. The optional final argument is installed RAM in MiB, supplied
+by the operator. Neither the file path nor a DOS 7.10 version proves
+which Windows installation is being examined. An omitted release gets
+only conditional Windows 9x guidance; WFW 3.11 does not receive the
+Windows 9x workaround. No BIOS scan or Windows mode switch is required.
+
+The read-only parser recognizes case-insensitive [VCACHE] MinFileCache
+and MaxFileCache decimal KiB values, records ChunkSize without assigning
+a tuning value, and reads [386Enh] MaxPhysPage separately as a hexadecimal
+count of 4-KiB pages. It never echoes unrelated settings; it does not
+execute or modify the file. Duplicate relevant sections or keys,
+malformed values, unsupported numeric forms, contradictory minimum and
+maximum, and ambiguous explicit zeros suppress recommendations.
+Inline comment-like suffixes on numeric values require manual review.
+CR, LF, CRLF and DOS Ctrl-Z are supported. NUL bytes, read errors, lines
+over 255 bytes and input over 65,535 bytes stop the scan without advice.
+
+[Microsoft KB 253912](https://ftp.zx.net.nz/pub/Patches/ftp.microsoft.com/MISC/KB/en-us/253/912.HTM)
+documents Win95/98/98 SE/Me system-arena exhaustion when more than 512 MiB
+is installed. For *that symptom*, `MaxFileCache=524288` or less is the
+documented ceiling, **not** an optimal cache size or a universal boot
+fix. Preserve a lower working limit; do not set the maximum below the
+minimum. AGP apertures also consume addresses. [KB 304943](https://ftp.zx.net.nz/pub/Patches/ftp.microsoft.com/MISC/KB/en-us/304/943.HTM)
+describes separate Win98/Me instability above 1 GiB with boot looping
+above 1.5 GiB; `[386Enh] MaxPhysPage=40000` (hex) limits the physical
+memory Windows can address to 1 GiB. Decreasing VCache alone is not a
+fix for that issue. Neither setting measures actual usable Windows RAM;
+the tool recommends reviewing the separate limit rather than forcing it.
+See also [KB 108079](https://jeffpar.github.io/kbarchive/kb/108/Q108079/)
+for the original KiB semantics. Back up SYSTEM.INI before manual
+changes and test one setting at a time.
+
+Run `./build test-dos-vcache` for 37 parser/argument fixtures.
+The source-built DOS CI links the parser into WHPPROBE; no actual
+Windows boot or system-arena allocation is tested here.
+
 #### Read-only memory-resource survey
 
 Choose **DOS version and memory** from the WHPPROBE menu, then press
