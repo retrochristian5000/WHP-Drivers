@@ -105,7 +105,7 @@ static int same(int dst)
 {
     unsigned y;
     for (y = 0; y < s[dst].h; ++y) {
-        size_t pad = s[dst].at + (size_t)y * s[dst].pitch + s[dst].w * bytes;
+        size_t pad = s[dst].at + (size_t)y * s[dst].pitch + (size_t)s[dst].w * bytes;
         memcpy(model + pad, real_mem + pad, PAD);
     }
     return !memcmp(model, real_mem, mem_size);
