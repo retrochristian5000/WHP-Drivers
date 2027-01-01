@@ -32,6 +32,8 @@ on:
       - drivers/storage/piix3_ide/**
       - drivers/usb/**
       - tests/dos-*.c
+      - tests/dos-video/**
+      - tests/atom-ports-fixture.h
       - tests/test_dos_*.py
       - tests/pci*.c
       - tests/probe-menu.c
@@ -150,6 +152,17 @@ jobs:
           sh ./build dos-probe-build
           test -s .build/dos-pci/WHPPROBE.EXE
           python3 tools/verify_dos_mz.py .build/dos-pci/WHPPROBE.EXE
+
+      - name: Link and validate the separate Radeon real-mode display test
+        run: sh ./build dos-radeon-build
+
+      - name: Upload experimental Radeon DOS executable
+        uses: actions/upload-artifact@v6
+        with:
+          name: r6410-dos-test-${{ github.sha }}
+          path: .build/dos-radeon/R6410.EXE
+          if-no-files-found: error
+          retention-days: 7
 
       # Save only after actual WHPPROBE compilation, DOS linking and MZ
       # validation succeed. A failed or partial bootstrap is never cached.

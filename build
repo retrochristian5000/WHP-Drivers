@@ -1121,6 +1121,50 @@ test_dos_legacy_bios() {
         die "DOS legacy BIOS synthetic regression failed"
 }
 
+test_dos_radeon() {
+    need cc
+    out_dir="$build_dir/whp-tests"
+    mkdir -p "$out_dir"
+    gpu_dir="$root/drivers/display/radeon_hd_6410d"
+    cc -std=c89 -Wall -Wextra -Werror \
+        -I"$root/tests/dos-video" -I"$gpu_dir" \
+        "$gpu_dir/dos_video.c" "$gpu_dir/pci_id.c" "$gpu_dir/atom_ports.c" \
+        "$root/tools/dos/vesa_report.c" "$root/tests/dos-radeon.c" \
+        -o "$out_dir/dos-radeon-host-test" ||
+        die "DOS Radeon host compilation failed"
+    "$out_dir/dos-radeon-host-test" || die "DOS Radeon regression failed"
+}
+
+# Separate executable: WHPPROBE must never switch video modes.
+dos_radeon_build() {
+    watcom_check
+    need python3
+    gpu_dir="$root/drivers/display/radeon_hd_6410d"
+    out_dir="$root/.build/dos-radeon"
+    [ ! -L "$root/.build" ] && [ ! -L "$out_dir" ] ||
+        die "DOS Radeon output path must not be a symlink"
+    mkdir -p "$out_dir"
+    rm -f "$out_dir/R6410.EXE"
+    (
+        export WATCOM="$watcom_root" INCLUDE="$watcom_root/h"
+        export LIB="$watcom_root/lib286/dos" PATH="$watcom_bin_dir:$PATH"
+        for unit in "$gpu_dir"/dos_video "$gpu_dir"/pci_id "$gpu_dir"/atom_ports \
+                    "$root"/tools/dos/vesa_report "$root"/tools/dos/r6410; do
+            "$watcom_bin_dir/wcc" -zq -wx -bt=dos -ms "-i=$gpu_dir" \
+                "-fo=$out_dir/${unit##*/}.obj" "$unit.c" ||
+                die "DOS Radeon compilation failed: $unit.c"
+        done
+        "$watcom_bin_dir/wlink" system dos option quiet option stack=8192 \
+            libpath "$watcom_root/lib286/dos" \
+            file "$out_dir/dos_video.obj" file "$out_dir/pci_id.obj" \
+            file "$out_dir/atom_ports.obj" file "$out_dir/vesa_report.obj" \
+            file "$out_dir/r6410.obj" name "$out_dir/R6410.EXE" ||
+            die "DOS Radeon link failed"
+    )
+    python3 "$root/tools/verify_dos_mz.py" "$out_dir/R6410.EXE" ||
+        die "DOS Radeon MZ preflight failed"
+}
+
 # Optional 16-bit DOS MZ .EXE. Never executes it on the build host.
 # Requires the pinned OpenWatcom DOS compiler/linker/runtime library.
 dos_probe_build() {
@@ -1909,6 +1953,8 @@ case "${1:-}" in
     test-pci95-bios-read) test_pci95_bios_read ;;
     test-pci-config-registers) test_pci_config_registers ;;
     test-dos-acpi-scan) test_dos_acpi_scan ;;
+    test-dos-radeon) test_dos_radeon ;;
+    dos-radeon-build) dos_radeon_build ;;
     test-dos-vesa-report) test_dos_vesa_report ;;
     test-probe-menu) test_probe_menu ;;
     test-probe-scope) test_probe_scope ;;
@@ -1938,5 +1984,5 @@ case "${1:-}" in
         cd "$root"
         exec python3 -m unittest discover -s tests -p 'test_vxd_format.py'
         ;;
-    *) printf 'Usage: %s {bootstrap|bootstrap-watcom|display-win16-check|display-ddk-check|audio-win16-check|audio-ddk-check|llvm-ndis31-abi-check|llvm-ndis31-core-audit|test-ndis31-llvm|ndis31-ddk-check|ndis31-adapter-check|test-ndis31-adapter|ndis31-ddk-inventory|ndis31-link-inventory|ndis31-link-audit|test-ndis31-libs|test-ndis31-audit|minivdd-check|check|smoke|smoke-vxd|smoke-radeon6410d|test-video-ports|test-video-ports-linux|test-radeon-3d|test-radeon-3d-draw-linux|test-radeon-3d-linux|build-r3dread|smoke-wdm|test-common|test-wdm|test-wdm-emulated|test-wdm-wine|test-win98se-display|win98se-display-build|test-win9x-ddraw|smoke-hda|test-hda-probe|test-hda-water|smoke-rtl8111e|test-rtl8111e-pci-snapshot|test-rtl8111e-win98se-pnp|test-rtl8111e-ndis50-ethernet|test-pci95-bridge|test-amd12-pcie-topology|test-pci-dos-memory|test-pci95-bios-read|test-pci-config-registers|test-dos-acpi-scan|test-dos-vesa-report|test-probe-menu|test-probe-scope|test-dos-memory-survey|test-dos-version|test-dos-legacy-bios|test-fch-sata-identity|test-pci-piix3-ide|test-usb-pci-hci|test-brother-mfc290c|build-brother-mfc290c-macos|probe-brother-mfc290c-macos|probe-system-macos|test-dos-mz|dos-probe-build|dos-pci-build|inf-check|rtl8111e-inf-check|watcom-check|watcom-smoke-vxd|test-le|verify-vxd <file>|test-format}\n' "$0" >&2; exit 2 ;;
+    *) printf 'Usage: %s {bootstrap|bootstrap-watcom|display-win16-check|display-ddk-check|audio-win16-check|audio-ddk-check|llvm-ndis31-abi-check|llvm-ndis31-core-audit|test-ndis31-llvm|ndis31-ddk-check|ndis31-adapter-check|test-ndis31-adapter|ndis31-ddk-inventory|ndis31-link-inventory|ndis31-link-audit|test-ndis31-libs|test-ndis31-audit|minivdd-check|check|smoke|smoke-vxd|smoke-radeon6410d|test-video-ports|test-video-ports-linux|test-radeon-3d|test-radeon-3d-draw-linux|test-radeon-3d-linux|build-r3dread|smoke-wdm|test-common|test-wdm|test-wdm-emulated|test-wdm-wine|test-win98se-display|win98se-display-build|test-win9x-ddraw|smoke-hda|test-hda-probe|test-hda-water|smoke-rtl8111e|test-rtl8111e-pci-snapshot|test-rtl8111e-win98se-pnp|test-rtl8111e-ndis50-ethernet|test-pci95-bridge|test-amd12-pcie-topology|test-pci-dos-memory|test-pci95-bios-read|test-pci-config-registers|test-dos-acpi-scan|test-dos-vesa-report|test-dos-radeon|dos-radeon-build|test-probe-menu|test-probe-scope|test-dos-memory-survey|test-dos-version|test-dos-legacy-bios|test-fch-sata-identity|test-pci-piix3-ide|test-usb-pci-hci|test-brother-mfc290c|build-brother-mfc290c-macos|probe-brother-mfc290c-macos|probe-system-macos|test-dos-mz|dos-probe-build|dos-pci-build|inf-check|rtl8111e-inf-check|watcom-check|watcom-smoke-vxd|test-le|verify-vxd <file>|test-format}\n' "$0" >&2; exit 2 ;;
 esac

@@ -231,6 +231,7 @@ run_dos_host_tests() {
     step test-pci-config-registers
     step test-dos-acpi-scan
     step test-dos-vesa-report
+    step test-dos-radeon
     step test-video-ports
     step test-probe-menu
     step test-dos-memory-survey
